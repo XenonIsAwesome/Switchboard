@@ -1,0 +1,6 @@
+app/app/google-services.json
+*.jks
+*.keystore
+server/data/
+*.pem
+firebase-service-account*.json
