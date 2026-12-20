@@ -9,6 +9,7 @@ from pathlib import Path
 @dataclass
 class Config:
     server_url: str = "http://127.0.0.1:8080"
+    public_server_url: str = ""         # the address phones use, if different from server_url (put in pairing links)
     gateway_token: str = ""            # one-time token from `switchboard-server init`; exchanged on first run
     gateway_name: str = "gateway"
     state_dir: str = "~/.switchboard-gateway"
@@ -36,6 +37,7 @@ def load_config(path: str | None) -> Config:
             data = tomllib.load(f)
     srv, mcp, stt, tts, call = (data.get(k, {}) for k in ("server", "mcp", "stt", "tts", "call"))
     c.server_url = srv.get("url", c.server_url)
+    c.public_server_url = srv.get("public_url", c.public_server_url)
     c.gateway_token = srv.get("gateway_token", c.gateway_token)
     c.gateway_name = srv.get("name", c.gateway_name)
     c.state_dir = data.get("state_dir", c.state_dir)
@@ -56,6 +58,7 @@ def load_config(path: str | None) -> Config:
     # secrets and common settings can come from the environment
     c.server_url = os.environ.get("SB_SERVER_URL", c.server_url)
     c.gateway_token = os.environ.get("SB_GATEWAY_TOKEN", c.gateway_token)
+    c.public_server_url = os.environ.get("SB_PUBLIC_SERVER_URL", c.public_server_url)
     if os.environ.get("SB_MCP_TOKENS"):
         c.mcp_tokens = [t for t in os.environ["SB_MCP_TOKENS"].split(",") if t]
     c.stt_engine = os.environ.get("SB_STT_ENGINE", c.stt_engine)

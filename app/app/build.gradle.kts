@@ -21,6 +21,8 @@ android {
         versionName = System.getenv("SB_VERSION_NAME") ?: "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "HAS_FIREBASE", hasFirebase.toString())
+        // The HTTPS app link (P7) is tied to the owner's server host; set SB_APP_LINK_HOST when building.
+        manifestPlaceholders["appLinkHost"] = System.getenv("SB_APP_LINK_HOST") ?: "switchboard.example.com"
     }
 
     signingConfigs {

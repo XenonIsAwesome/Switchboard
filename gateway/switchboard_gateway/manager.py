@@ -92,7 +92,7 @@ class Gateway:
         r = await self.link.request("POST", "/v1/enroll-tokens", {})
         self._last_pairing = now
         secret = self.state.new_pairing_secret()
-        p = pairing.build(self.cfg.server_url, r["token"], self.state.gateway_id, self.state.identity.public, secret, self.cfg.gateway_name)
+        p = pairing.build(self.cfg.public_server_url or self.cfg.server_url, r["token"], self.state.gateway_id, self.state.identity.public, secret, self.cfg.gateway_name)
         return {**p, "expires_at": r["expires_at"]}
 
     async def _on_device_enrolled(self, m: dict) -> None:

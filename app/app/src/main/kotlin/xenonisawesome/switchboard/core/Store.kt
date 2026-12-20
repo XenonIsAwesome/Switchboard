@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** App preferences (B1). Plain values only; secrets live in [Secrets]. */
-class Settings(ctx: Context) {
+class Settings(ctx: Context) : xenonisawesome.switchboard.ui.ReplyStore {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes
@@ -48,7 +48,7 @@ class Settings(ctx: Context) {
         set(v) { sp.edit().putString("fcmToken", v).apply() }
 
     /** Saved replies: each device keeps its own list; five defaults on first run (D3). */
-    var replies: List<String>
+    override var replies: List<String>
         get() = sp.getString("replies", null)?.let { s -> JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } } ?: DEFAULT_REPLIES
         set(v) { sp.edit().putString("replies", JSONArray(v).toString()).apply(); touch() }
 }
