@@ -233,6 +233,7 @@ class Gateway:
                    "topic": (topic or "")[:200], "ring_timeout": ring_timeout, "ts": int(time.time())}
         items = [{"device_id": d["id"], "blob": seal_json(self.state.device_key(d["id"]), self.state.identity, f"ring:{call_id}", details)}
                  for d in targets]
+        log.info("ringing call %s on %d device(s)", call_id, len(targets))
         try:
             await self.link.send({"type": "call.request", "call_id": call_id, "ring_timeout": ring_timeout, "targets": items})
         except ConnectionError as e:
