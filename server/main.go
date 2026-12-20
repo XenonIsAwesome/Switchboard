@@ -36,6 +36,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if v := os.Getenv("SB_MIN_RING_SECONDS"); v != "" {
+		fmt.Sscanf(v, "%d", &minRingSeconds)
+	}
 	switch cmd {
 	case "init", "gateway-token":
 		st, err := openStore(cfg.DataDir)

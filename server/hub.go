@@ -193,9 +193,12 @@ func (h *Hub) onGatewayMsg(gw string, c *conn, m Msg) {
 	}
 }
 
+// minRingSeconds is 10 as the spec says; CI sets SB_MIN_RING_SECONDS=1 so the no_answer test is quick.
+var minRingSeconds = 10
+
 func clampTimeout(s int) time.Duration {
-	if s < 10 {
-		s = 10
+	if s < minRingSeconds {
+		s = minRingSeconds
 	}
 	if s > 60 {
 		s = 60
