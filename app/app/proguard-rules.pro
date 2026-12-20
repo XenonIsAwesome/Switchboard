@@ -1,0 +1,4 @@
+-keep class com.sun.jna.** { *; }
+-keep class org.webrtc.** { *; }
+-keep class com.goterl.** { *; }
+-dontwarn org.webrtc.**

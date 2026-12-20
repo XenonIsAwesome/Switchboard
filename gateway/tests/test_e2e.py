@@ -182,8 +182,8 @@ async def test_decline_then_leave_one_message(world):
     for p in (p1, p2):                                                   # D5/D6: every device gets a sealed copy
         inbox = (await p.api("GET", "/v1/inbox"))["messages"]
         assert len(inbox) == 1
-        msg = open_json(p.identity, p.gateway_key, f"msg:{res['call_id']}", inbox[0]["blob"])
-        assert msg["text"] == secret and msg["model"] == "Claude Opus 5" and msg["harness"] == "claude-code" and msg["session"] == "fix-login-bug"
+        msg = open_json(p.identity, p.gateway_key, "msg", inbox[0]["blob"])
+        assert msg["call_id"] == res["call_id"] and msg["text"] == secret and msg["model"] == "Claude Opus 5" and msg["harness"] == "claude-code" and msg["session"] == "fix-login-bug"
     await wait_for(lambda: any("push" in e and e["push"]["type"] == "message" for e in p1.events), 3, what="message push")
     pushes = [e["push"] for e in p1.events if "push" in e and e["push"]["type"] == "message"]
     assert len(pushes) == 1 and set(pushes[0]) == {"type", "msg_id"}     # D6: the push has only a message id

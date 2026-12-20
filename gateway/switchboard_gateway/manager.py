@@ -365,7 +365,7 @@ class Gateway:
             return {"status": "error", "message": "no paired devices"}
         payload = {"call_id": call_id, "model": rec["model"], "harness": rec["harness"], "session": rec["session"], "text": text, "ts": int(now)}
         msg_id = "lm_" + secrets.token_hex(6)
-        items = [{"device_id": did, "blob": seal_json(info["pubkey"], self.state.identity, f"msg:{call_id}", payload)} for did, info in devs]
+        items = [{"device_id": did, "blob": seal_json(info["pubkey"], self.state.identity, "msg", payload)} for did, info in devs]
         fut = asyncio.get_running_loop().create_future()
         self._stored[msg_id] = fut
         try:
