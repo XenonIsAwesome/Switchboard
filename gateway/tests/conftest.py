@@ -118,6 +118,8 @@ class World:
             await asyncio.sleep(0.05)
         else:
             raise AssertionError("gateway never pinned the phone")
+        # a shared server (the compose job) keeps its database between tests, so start each test with hours not enforced
+        await p.api("PUT", "/v1/availability", {"enabled": False, "timezone": "UTC", "windows": []})
         await p.start(persistent=persistent)
         self.phones.append(p)
         return p
