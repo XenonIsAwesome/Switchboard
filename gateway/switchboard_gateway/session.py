@@ -20,7 +20,9 @@ log = logging.getLogger("switchboard.session")
 
 END_REASONS = ("user_hung_up", "agent_hung_up", "connection_lost", "hold_timeout", "agent_disconnected")
 PING_EVERY = 3.0
-PEER_SILENCE_LIMIT = 10.0   # C6
+import os
+
+PEER_SILENCE_LIMIT = float(os.environ.get("SB_PEER_SILENCE_LIMIT", "10"))   # C6 (an emulator without hardware acceleration needs more)
 
 
 @dataclass
@@ -73,7 +75,7 @@ class CallSession:
         t.add_done_callback(self._tasks.discard)
         return t
 
-    async def connect(self, timeout: float = 15.0) -> None:
+    async def connect(self, timeout: float = 45.0) -> None:
         """Make the offer and wait until audio and the data channel are up (C1)."""
         await self._new_peer()
         self._spawn(self._pump())
@@ -99,6 +101,7 @@ class CallSession:
 
         @ch.on("open")
         def _open():
+            self._last_peer = time.time()          # the silence clock starts when the channel does, not when the call was offered
             self.channel_open.set()
             self._send({"type": "hello", "version": 1, "caps": ["transcript", "barge_in", "hold"]})
 
@@ -185,7 +188,9 @@ class CallSession:
         except (TypeError, ValueError):
             return
         t = m.get("type")
+        log.debug("call %s: phone message %s", self.call_id, t)
         if t == "hello":
+            log.info("call %s: phone hello (barge_in=%s)", self.call_id, m.get("barge_in"))
             self.barge_in = bool(m.get("barge_in", True))
         elif t == "hold":
             self._hold(True)

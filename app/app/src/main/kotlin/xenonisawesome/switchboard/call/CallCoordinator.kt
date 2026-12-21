@@ -30,7 +30,8 @@ sealed interface CallUi {
     data class Ringing(val d: CallerDetails, val showReplies: Boolean = false) : CallUi
     data class Connecting(val d: CallerDetails) : CallUi
     data class Active(val d: CallerDetails, val startedAt: Long, val held: Boolean = false, val muted: Boolean = false, val speaker: Boolean = false,
-                      val agentSpeaking: Boolean = false, val lines: List<Line> = emptyList(), val deviceName: String = "") : CallUi
+                      val agentSpeaking: Boolean = false, val lines: List<Line> = emptyList(), val deviceName: String = "",
+                      val agentLineOpen: Boolean = false) : CallUi
     data class Ended(val d: CallerDetails?, val message: String) : CallUi
 }
 
@@ -56,7 +57,14 @@ class CallCoordinator(private val app: SwitchboardApp) {
         var reconnecting: Job? = null
         var connection: SbConnection? = null
         var ringJob: Job? = null
+        val early = mutableListOf<String>()      // signaling that arrived before the engine existed
     }
+
+    /** Debug only (set from DebugPushReceiver): an emulator without hardware acceleration runs real-time media many times too slowly
+     *  for the 5 s and 15 s silence timers and sees spurious network changes, so these are stretched and network recovery is off. */
+    @Volatile var relaxedTimers = false
+    /** Debug only: what to do automatically, once, a moment after the next ring arrives ("answer", "decline", "reply:<text>"). */
+    @Volatile var autoAction: String? = null
 
     private var live: Live? = null
     private val seeking = mutableMapOf<String, List<WebSocket>>()    // call id -> sockets opened while looking for the ring
@@ -68,6 +76,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
     // ---- wake-up --------------------------------------------------------------------------------------------
     /** An FCM data message (or the debug injector) arrived. It carries only a type and an ID (R3, D6). */
     fun onPush(type: String, id: String?) {
+        Log.i(tag, "push $type $id")
         when (type) {
             "ring" -> if (id != null) scope.launch { seekRing(id) }
             "cancel" -> if (id != null) scope.launch { onCancelled(id, "push") }
@@ -77,6 +86,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
 
     /** Opens the device WebSocket of every pairing and waits for the server to deliver the ring with its sealed details. */
     private fun seekRing(callId: String) {
+        Log.i(tag, "seeking ring for $callId on ${app.secrets.links.value.size} pairing(s)")
         if (live != null || seeking.containsKey(callId)) return
         val links = app.secrets.links.value
         if (links.isEmpty()) return
@@ -89,6 +99,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
             })
             sockets += ws
         }
+        Log.i(tag, "opened ${sockets.size} socket(s)")
         seeking[callId] = sockets
         scope.launch { delay(45_000); seeking.remove(callId)?.forEach { it.close(1000, "done") } }
     }
@@ -109,6 +120,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
 
     private fun onRing(link: GatewayLink, ws: WebSocket, m: JSONObject, seekId: String?) {
         val callId = m.getString("call_id")
+        Log.i(tag, "ring received for $callId")
         if (live != null) {                                   // busy: a second call is declined
             ws.send(JSONObject().put("type", "call.decline").put("call_id", callId).toString())
             return
@@ -124,6 +136,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
         live = l
         ui(CallUi.Ringing(d))
         startRinging(l)
+        autoAction?.let { a -> autoAction = null; scope.launch { delay(3000); when { a == "answer" -> answer(); a == "decline" -> decline(); a.startsWith("reply:") -> replyWith(a.removePrefix("reply:")) } } }
         l.ringJob = scope.launch {
             delay(maxOf(1000L, if (l.expiresAt > 0) l.expiresAt - System.currentTimeMillis() else d.ringTimeout * 1000L))
             if (live === l && !l.answered) finish("")             // R5: stop ringing when the time is up
@@ -207,13 +220,15 @@ class CallCoordinator(private val app: SwitchboardApp) {
         scope.launch {
             try {
                 val ice = withContext(Dispatchers.IO) { app.api.turn(l.link) }
-                l.engine = WebRtcEngine(ctx, ice, engineListener(l))
+                l.engine = withContext(Dispatchers.Default) { WebRtcEngine(ctx, ice, engineListener(l)) }
+                val queued = l.early.toList(); l.early.clear()
+                queued.forEach { onSignal(l, it) }
             } catch (e: Exception) {
                 Log.e(tag, "could not start the call", e)
                 finish("Call failed")
             }
         }
-        scope.launch { delay(15_000); if (live === l && !l.connected) finish("Call failed") }
+        scope.launch { delay(60_000); if (live === l && !l.connected) finish("Call failed") }
     }
 
     fun decline() {
@@ -311,7 +326,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
         if (p.optString("call_id") != l.d.callId) return
         when (p.optString("kind")) {
             "offer", "restart_answer" -> {
-                val engine = l.engine ?: return
+                val engine = l.engine ?: run { l.early += blob; return }     // the offer can beat the engine on a slow phone
                 try {
                     val answer = engine.answerOffer(p.getString("sdp"))
                     sendSignal(l, JSONObject().put("kind", "answer").put("sdp", answer))
@@ -343,10 +358,12 @@ class CallCoordinator(private val app: SwitchboardApp) {
             "transcript" -> if (a != null && m.optBoolean("final", true)) {
                 val role = m.optString("role"); val text = m.optString("text")
                 val last = a.lines.lastOrNull()
-                val lines = if (role == "agent" && last?.role == "agent" && a.agentSpeaking) a.lines.dropLast(1) + Line("agent", last.text + " " + text) else a.lines + Line(role, text)
-                ui(a.copy(lines = lines))
+                // sentences of one utterance share a bubble; a user line or the end of speech closes it
+                val merge = role == "agent" && last?.role == "agent" && a.agentLineOpen
+                val lines = if (merge) a.lines.dropLast(1) + Line("agent", last!!.text + " " + text) else a.lines + Line(role, text)
+                ui(a.copy(lines = lines, agentLineOpen = role == "agent"))
             }
-            "speaking" -> a?.let { ui(it.copy(agentSpeaking = m.optString("state") == "start")) }
+            "speaking" -> a?.let { val on = m.optString("state") == "start"; ui(it.copy(agentSpeaking = on, agentLineOpen = it.agentLineOpen && on)) }
             "tts.flush" -> {                        // drop audio already buffered on this phone (S5)
                 l.engine?.setRemoteAudioEnabled(false)
                 scope.launch { delay(350); if (!((ui.value as? CallUi.Active)?.held ?: false)) l.engine?.setRemoteAudioEnabled(true) }
@@ -361,7 +378,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
         if (l.reconnecting != null || l.ended) return
         sendSignal(l, JSONObject().put("kind", "reconnect"))
         l.reconnecting = scope.launch {
-            delay(10_000)
+            delay(if (relaxedTimers) 120_000 else 10_000)
             if (live === l && !l.ended) finish("Connection lost")
         }
     }
@@ -370,7 +387,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         var first = true
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { if (first) { first = false; return }; scope.launch { if (live === l && l.connected) beginRecovery(l) } }
+            override fun onAvailable(network: Network) { if (first) { first = false; return }; scope.launch { if (live === l && l.connected && !relaxedTimers) beginRecovery(l) } }
         }
         netCallback = cb
         cm.registerDefaultNetworkCallback(cb)
@@ -382,8 +399,9 @@ class CallCoordinator(private val app: SwitchboardApp) {
             while (live === l) {
                 delay(1000)
                 val quiet = System.currentTimeMillis() - l.lastPeer
-                if (quiet > 5_000 && l.reconnecting == null) beginRecovery(l)
-                if (quiet > 15_000) { finish("Connection lost"); return@launch }
+                val k = if (relaxedTimers) 12 else 1
+                if (quiet > 5_000L * k && l.reconnecting == null) beginRecovery(l)
+                if (quiet > 15_000L * k) { finish("Connection lost"); return@launch }
             }
         }
     }

@@ -120,19 +120,19 @@ fun InCallScreen(a: xenonisawesome.switchboard.call.CallUi.Active, bargeIn: Bool
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(a.startedAt) { while (true) { now = System.currentTimeMillis(); delay(500) } }
     Column(Modifier.fillMaxSize().background(Sb.bg).statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
                 HarnessLogo(a.d.harness, 52)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(a.d.model.ifBlank { "Agent" }, color = Sb.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                    Text(a.d.session, color = Sb.muted, fontSize = 13.sp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(a.d.model.ifBlank { "Agent" }, color = Sb.text, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                    Text(a.d.session, color = Sb.muted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SbIcon(Ic.lock, Sb.muted, 14)
                         Text(formatElapsed(now - a.startedAt) + " · Encrypted, direct", color = Sb.muted, fontSize = 14.sp, modifier = Modifier.testTag("timer"))
                     }
                 }
             }
-            if (a.deviceName.isNotBlank()) Text(a.deviceName, color = Sb.muted, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Sb.surface)
+            if (a.deviceName.isNotBlank()) Text(a.deviceName, color = Sb.muted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp).clip(RoundedCornerShape(20.dp)).background(Sb.surface)
                 .border(1.dp, Sb.border, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 6.dp))
         }
         val state = rememberLazyListState()

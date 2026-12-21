@@ -40,6 +40,18 @@ class SwitchboardApp : Application() {
         phoneAccount = TelecomSetup.register(this)
         applyConnectionMode()
         refreshFcmToken()
+        io.launch { syncPushToken() }
+        // Loading libwebrtc and building its factory takes seconds on a phone and much longer on an emulator. Do it now, off the
+        // main thread, so that answering a call does not wait for it (C1).
+        io.launch { if (secrets.links.value.isNotEmpty()) runCatching { WebRtc.factory(this@SwitchboardApp) } }
+    }
+
+    /** The token the server stores. Debug builds without a real FCM token register a placeholder so the server treats the phone as
+     *  reachable; the debug push injector then plays the part of FCM (see DebugPushReceiver). */
+    fun pushToken(): String = settings.fcmToken.ifBlank { if (BuildConfig.DEBUG) "debug-injector" else "" }
+
+    private suspend fun syncPushToken() {
+        for (l in secrets.links.value) runCatching { api.updateDevice(l, fcmToken = pushToken()) }
     }
 
     /** B2/B3: Push mode holds no connection while idle; Persistent mode runs a foreground service. */
@@ -59,7 +71,7 @@ class SwitchboardApp : Application() {
 
     fun onNewFcmToken(token: String) {
         settings.fcmToken = token
-        io.launch { for (l in secrets.links.value) runCatching { api.updateDevice(l, fcmToken = token) } }
+        io.launch { syncPushToken() }
     }
 
     /** P3: pin the gateway's key from the pairing offer, register with the server, and send our key to the gateway sealed to its key. */
@@ -70,7 +82,7 @@ class SwitchboardApp : Application() {
         val id = secrets.identity
         val blob = crypto.seal(offer.gatewayKeyBytes, id, "pair:${offer.gatewayId}", JSONObject().put("v", 1).put("name", settings.deviceName)
             .put("pubkey", id.publicB64).put("secret", offer.secret).toString().toByteArray())
-        val r = api.enroll(offer.token, settings.deviceName, id.publicB64, settings.fcmToken, blob)
+        val r = api.enroll(offer.token, settings.deviceName, id.publicB64, pushToken(), blob)
         val link = GatewayLink(offer.gatewayId, offer.gatewayName.ifBlank { offer.gatewayId }, offer.gatewayKey, r.deviceId, r.deviceToken)
         secrets.addLink(link)
         applyConnectionMode()
