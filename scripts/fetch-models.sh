@@ -5,7 +5,7 @@ set -eu
 DEST="${1:-models}"
 BASE="https://github.com/k2-fsa/sherpa-onnx/releases/download"
 STT="sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-TTS="kokoro-en-v0_19"
+TTS="kokoro-multi-lang-v1_0"
 mkdir -p "$DEST"
 if [ ! -d "$DEST/parakeet" ]; then
   curl -fsSL "$BASE/asr-models/$STT.tar.bz2" | tar -xj -C "$DEST" && mv "$DEST/$STT" "$DEST/parakeet"

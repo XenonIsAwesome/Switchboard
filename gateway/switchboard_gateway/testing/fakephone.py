@@ -32,6 +32,15 @@ class SyntheticMic:
     def speak(self, ms: int) -> None:
         self._left_ms = ms
 
+    def play(self, pcm48: np.ndarray) -> None:
+        """Send real recorded or synthesised speech (int16, 48 kHz) as the microphone signal."""
+        self._clip = np.asarray(pcm48, dtype=np.int16)
+        self._clip_pos = 0
+
+    @property
+    def playing(self) -> bool:
+        return getattr(self, "_clip", None) is not None and self._clip_pos < len(self._clip)
+
     @property
     def speaking(self) -> bool:
         return self._left_ms > 0
@@ -45,6 +54,10 @@ class SyntheticMic:
         return _MicTrack(self)
 
     def frame(self) -> np.ndarray:
+        if self.playing and not self.muted and not self.dead:
+            out = self._clip[self._clip_pos : self._clip_pos + 960]
+            self._clip_pos += 960
+            return np.pad(out, (0, 960 - len(out)))
         n = np.arange(960) + self._phase
         self._phase += 960
         if self._left_ms > 0 and not self.muted and not self.dead:
@@ -321,6 +334,12 @@ class FakePhone:
     async def speak(self, ms: int = 1200) -> None:
         self.mic.speak(ms)
         while self.mic.speaking:
+            await asyncio.sleep(0.02)
+
+    async def say_audio(self, pcm48: np.ndarray) -> None:
+        """Play real speech into the call and wait until it has been sent."""
+        self.mic.play(pcm48)
+        while self.mic.playing:
             await asyncio.sleep(0.02)
 
     def hold(self, on: bool) -> None:

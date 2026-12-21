@@ -67,6 +67,7 @@ class CallSession:
         self._hold_task: asyncio.Task | None = None
         self._current: SayJob | None = None
         self.pcs_created = 0
+        self._ended_evt = asyncio.Event()
 
     # ---- lifecycle ----------------------------------------------------------------------
     def _spawn(self, coro) -> asyncio.Task:
@@ -81,9 +82,15 @@ class CallSession:
         self._spawn(self._pump())
         self._spawn(self._say_worker())
         self._spawn(self._watchdog())
+        ready = asyncio.ensure_future(asyncio.gather(self.channel_open.wait(), self.audio_in.wait()))
+        gone = asyncio.ensure_future(self._ended_evt.wait())
         try:
-            await asyncio.wait_for(asyncio.gather(self.channel_open.wait(), self.audio_in.wait()), timeout)
-        except asyncio.TimeoutError:
+            await asyncio.wait({ready, gone}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            ready.cancel(); gone.cancel()
+        if self.ended:                       # the phone refused the call (for example unverifiable signaling), or the agent left
+            raise ConnectionError(getattr(self, "security_failure", None) or f"the call ended before it connected ({self.ended})")
+        if not (self.channel_open.is_set() and self.audio_in.is_set()):
             await self.end("connection_lost")
             raise ConnectionError("WebRTC connection was not established in time")
 
@@ -396,6 +403,7 @@ class CallSession:
         if self.ended:
             return
         self.ended = reason
+        self._ended_evt.set()
         log.info("call %s ended: %s", self.call_id, reason)
         self._on_end(reason)                      # record the end before any waiting say() is released
         if reason in ("connection_lost", "hold_timeout", "agent_disconnected"):

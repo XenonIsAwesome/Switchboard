@@ -19,7 +19,7 @@ device = "auto"                # auto | cuda | cpu
 [tts]
 engine = "kokoro"              # kokoro | mock
 model_dir = "/models/kokoro"
-voice = "af"
+voice = "af_heart"
 
 [call]
 silence_ms = 900               # end of the user's turn (S2)
