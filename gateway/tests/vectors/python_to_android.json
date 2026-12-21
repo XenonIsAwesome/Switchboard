@@ -1,0 +1,9 @@
+{
+ "gateway_seed": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+ "gateway_public": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+ "phone_seed": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+ "phone_public": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+ "ctx": "ring:c_vec",
+ "plaintext": "{\"model\":\"Claude\",\"call_id\":\"c_vec\"}",
+ "to_phone_blob": "0d1ifF4E_jCg3ClkqZr5k4ptcpXBMpY_BSTyUzVo6S6icDiRZJt8W2F6eL9y84ldMzFAnDTq2XPiYacBSC_8lE5UjBLX4HGvBJMqNVZhKb78KwoTISdIGBseok8J_IhFZ5JQz3JaQWMMMdaRa1p4t_V32-jB8XaQLGRkqn_gHmVLEPk3a1hotsYfX1KDCUIiJ9HLrw"
+}

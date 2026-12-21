@@ -1,0 +1,27 @@
+state_dir = "/var/lib/switchboard-gateway"
+
+[server]
+url = "https://switchboard.example.com"
+# the one-time token printed by `switchboard-server init`; exchanged for a long-lived credential on first start
+gateway_token = ""
+name = "my-gateway"
+
+[mcp]
+listen = "127.0.0.1:8765"      # localhost by default; put a TLS proxy in front before exposing it (X5)
+tokens = ["replace-with-a-long-random-token"]
+
+[stt]
+engine = "parakeet"            # parakeet | mock
+model_dir = "/models/parakeet"
+language = "en"
+device = "auto"                # auto | cuda | cpu
+
+[tts]
+engine = "kokoro"              # kokoro | mock
+model_dir = "/models/kokoro"
+voice = "af_heart"
+
+[call]
+silence_ms = 900               # end of the user's turn (S2)
+barge_in_ms = 250              # speech this long interrupts the agent (S5)
+hold_timeout_minutes = 60      # a call on hold this long ends with hold_timeout (C3)

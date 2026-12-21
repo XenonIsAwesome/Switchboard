@@ -1,0 +1,19 @@
+# switchboard-gateway, CUDA variant: Parakeet and Kokoro run on an NVIDIA GPU (needs the NVIDIA container toolkit on the host).
+# Build:  docker build -f deploy/gateway/Dockerfile.cuda -t switchboard-gateway-cuda .
+# Speech models are downloaded at build time (scripts/fetch-models.sh).
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends software-properties-common curl ca-certificates bzip2 ffmpeg libopus0 libvpx-dev \
+ && add-apt-repository -y ppa:deadsnakes/ppa && apt-get update \
+ && apt-get install -y --no-install-recommends python3.12 python3.12-venv && rm -rf /var/lib/apt/lists/*
+RUN python3.12 -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+WORKDIR /app
+COPY gateway/ /app/gateway/
+COPY scripts/fetch-models.sh /app/scripts/
+RUN pip install --no-cache-dir onnxruntime-gpu "/app/gateway[speech]" && sh /app/scripts/fetch-models.sh /models
+ENV SB_STATE_DIR=/state
+VOLUME /state
+EXPOSE 8765
+ENTRYPOINT ["switchboard-gateway", "-c", "/etc/switchboard/gateway.toml"]
+CMD ["run"]

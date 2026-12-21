@@ -1,0 +1,17 @@
+name: Real speech engines (optional GPU job)
+# Runs the real Parakeet and Kokoro engines (S4) on a self-hosted runner with an NVIDIA GPU. Start it by hand.
+on: workflow_dispatch
+jobs:
+  speech:
+    runs-on: [self-hosted, gpu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: server/go.mod }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ./gateway[test,speech] onnxruntime-gpu pytest-timeout scipy
+      - run: scripts/fetch-models.sh models
+      - run: python -m pytest tests/test_real_engines.py tests/test_real_speech_e2e.py -q --timeout=300
+        working-directory: gateway
+        env: { SB_MODELS_DIR: "${{ github.workspace }}/models", SB_DEVICE: cuda }

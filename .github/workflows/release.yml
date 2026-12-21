@@ -1,0 +1,69 @@
+name: Release
+# A tag vX.Y.Z builds the signed release APK switchboard-X.Y.Z.apk, the Docker images and the gateway package.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: android-actions/setup-android@v3
+        with: { packages: "" }
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: google-services.json (Firebase), from a secret
+        run: echo "$GOOGLE_SERVICES_JSON" > app/app/google-services.json
+        env: { GOOGLE_SERVICES_JSON: "${{ secrets.GOOGLE_SERVICES_JSON }}" }
+      - name: Build and sign
+        working-directory: app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "$SB_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export SB_KEYSTORE="$RUNNER_TEMP/release.jks" SB_VERSION_NAME="$VERSION" SB_VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "switchboard-$VERSION.apk"
+        env:
+          SB_KEYSTORE_BASE64: ${{ secrets.SB_KEYSTORE_BASE64 }}
+          SB_KEYSTORE_PASSWORD: ${{ secrets.SB_KEYSTORE_PASSWORD }}
+          SB_KEY_ALIAS: ${{ secrets.SB_KEY_ALIAS }}
+          SB_KEY_PASSWORD: ${{ secrets.SB_KEY_PASSWORD }}
+          SB_APP_LINK_HOST: ${{ vars.SB_APP_LINK_HOST }}
+      - uses: softprops/action-gh-release@v2
+        with: { files: "app/switchboard-*.apk" }
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Build and push
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"; REPO="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/switchboard"
+          docker build -f deploy/server/Dockerfile -t "$REPO-server:$VERSION" -t "$REPO-server:latest" .
+          docker build -f deploy/gateway/Dockerfile -t "$REPO-gateway:$VERSION" -t "$REPO-gateway:latest" .
+          docker build -f deploy/gateway/Dockerfile.cuda -t "$REPO-gateway-cuda:$VERSION" -t "$REPO-gateway-cuda:latest" .
+          docker push --all-tags "$REPO-server"; docker push --all-tags "$REPO-gateway"; docker push --all-tags "$REPO-gateway-cuda"
+
+  gateway-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install build && python -m build gateway
+      - name: Bundle with deployment files
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist && cp gateway/dist/* dist/
+          tar czf "dist/switchboard-gateway-$VERSION.tar.gz" -C . gateway/dist deploy/gateway scripts/fetch-models.sh
+      - uses: softprops/action-gh-release@v2
+        with: { files: "dist/*" }

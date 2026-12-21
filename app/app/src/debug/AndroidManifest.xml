@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- only the shell (which holds DUMP) may drive the app; other apps on a phone running a debug build cannot -->
+        <receiver android:name="xenonisawesome.switchboard.DebugPushReceiver" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="xenonisawesome.switchboard.DEBUG_PUSH"/></intent-filter>
+        </receiver>
+    </application>
+</manifest>
