@@ -4,6 +4,7 @@ services:
     build: { context: .., dockerfile: deploy/server/Dockerfile }
     environment:
       FCM_MODE: fake
+      SB_BEHIND_PROXY: "true"        # the test talks plain HTTP to a throwaway server; X1 would otherwise refuse 0.0.0.0
       SB_MIN_RING_SECONDS: "1"
       SB_COTURN_HOST: 127.0.0.1
       SB_COTURN_SECRET: e2e-secret
