@@ -4,7 +4,7 @@
 # meets unavailable and no-answer, and races a second device; the key-swap security test runs too.
 set -eu
 cd "$(dirname "$0")/.."
-C="docker compose -f deploy/docker-compose.e2e.yml"
+C="docker compose -f $PWD/deploy/docker-compose.e2e.yml"
 $C up -d --build
 trap '$C logs server | tail -50; $C down -v' EXIT
 for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1 && break; sleep 1; done
