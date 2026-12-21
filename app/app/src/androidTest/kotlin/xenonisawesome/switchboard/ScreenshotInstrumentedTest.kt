@@ -29,11 +29,9 @@ class ScreenshotInstrumentedTest {
         File(dir, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun allScreens() {
-        shot("incoming-call") { IncomingScreen(d, {}, {}, {}) }
-        shot("reply-with-message") { ReplyScreen(d, DEFAULT_REPLIES, {}, {}, {}) }
-        shot("active-call") { InCallScreen(CallUi.Active(d, System.currentTimeMillis(), speaker = true, agentSpeaking = true, deviceName = "Pixel 8", lines = listOf(Line("agent", "Want me to roll out to production?"), Line("user", "Yes, go ahead."))), true, {}, {}, {}, {}) }
-        shot("settings") { SettingsContent(SettingsState("https://switchboard.example.com", "Connected · keys verified", true, "Pixel 8", "", true, false, "push", "Sun–Thu 09:00–18:00", 5, 2), SettingsActions({}, {}, {}, {}, {}, {})) }
-        shot("availability") { AvailabilityContent(Availability(true, "Asia/Jerusalem", listOf(Window(listOf(7, 1, 2, 3, 4), "09:00", "18:00")), null), null, {}, {}, {}, {}) }
-    }
+    @Test fun incomingCall() = shot("incoming-call") { IncomingScreen(d, {}, {}, {}) }
+    @Test fun replyWithMessage() = shot("reply-with-message") { ReplyScreen(d, DEFAULT_REPLIES, {}, {}, {}) }
+    @Test fun activeCall() = shot("active-call") { InCallScreen(CallUi.Active(d, System.currentTimeMillis(), speaker = true, agentSpeaking = true, deviceName = "Pixel 8", lines = listOf(Line("agent", "Want me to roll out to production?"), Line("user", "Yes, go ahead."))), true, {}, {}, {}, {}) }
+    @Test fun settings() = shot("settings") { SettingsContent(SettingsState("https://switchboard.example.com", "Connected · keys verified", true, "Pixel 8", "", true, false, "push", "Sun–Thu 09:00–18:00", 5, 2), SettingsActions({}, {}, {}, {}, {}, {})) }
+    @Test fun availability() = shot("availability") { AvailabilityContent(Availability(true, "Asia/Jerusalem", listOf(Window(listOf(7, 1, 2, 3, 4), "09:00", "18:00")), null), null, {}, {}, {}, {}) }
 }

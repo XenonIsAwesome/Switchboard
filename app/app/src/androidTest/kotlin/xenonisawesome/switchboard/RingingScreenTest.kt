@@ -21,12 +21,19 @@ import xenonisawesome.switchboard.ui.*
  */
 @RunWith(AndroidJUnit4::class)
 class RingingScreenTest {
-    @get:Rule val rule = createAndroidComposeRule<CallActivity>()
+    // CallActivity closes itself when there is no call, so the state must be set before it is launched
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createEmptyComposeRule()
+    private var scenario: androidx.test.core.app.ActivityScenario<CallActivity>? = null
+    private fun ring() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { app.coordinator.debugSetUi(CallUi.Ringing(d)) }
+        scenario = androidx.test.core.app.ActivityScenario.launch(CallActivity::class.java)
+    }
+    @org.junit.After fun close() { scenario?.close() }
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as SwitchboardApp
     private val d = CallerDetails("it-1", "Claude Sonnet 5.5", "claude-code", "release-pipeline-cleanup", "Deploy finished. Want me to roll out to production?", 30, others = 1)
 
     @Test fun ringingScreenShowsTheCallerAndOffersDeclineMessageAnswer() {
-        rule.runOnUiThread { app.coordinator.debugSetUi(CallUi.Ringing(d)) }
+        ring()
         rule.onNodeWithTag("caller_name").assertIsDisplayed()
         rule.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
         rule.onNodeWithText("release-pipeline-cleanup").assertIsDisplayed()          // R4: session as small text
@@ -36,7 +43,7 @@ class RingingScreenTest {
     }
 
     @Test fun messageOpensTheSavedRepliesAndBackReturns() {
-        rule.runOnUiThread { app.coordinator.debugSetUi(CallUi.Ringing(d)) }
+        ring()
         rule.onNodeWithTag("message").performClick()
         rule.onNodeWithText("Tap a quick reply to send it").assertIsDisplayed()
         rule.onNodeWithText(app.settings.replies.first()).assertIsDisplayed()
