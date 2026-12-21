@@ -31,6 +31,8 @@ class SbConnection(val callId: String) : Connection() {
     override fun onAbort() { coord.hangup() }
     override fun onHold() { coord.setHold(true) }
     override fun onUnhold() { coord.setHold(false) }
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")   // onCallEndpointChanged needs API 34; this one is still delivered and works from API 29
+    override fun onCallAudioStateChanged(state: CallAudioState?) { state?.let { coord.onAudioRouteChanged(it.route) } }
 }
 
 class SbConnectionService : ConnectionService() {

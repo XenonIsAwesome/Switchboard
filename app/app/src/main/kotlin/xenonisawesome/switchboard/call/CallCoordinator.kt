@@ -9,6 +9,7 @@ import android.net.Network
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.telecom.CallAudioState
 import android.telecom.DisconnectCause
 import android.util.Log
 import kotlinx.coroutines.*
@@ -306,6 +307,21 @@ class CallCoordinator(private val app: SwitchboardApp) {
 
     fun setSpeaker(on: Boolean) {
         val a = ui.value as? CallUi.Active ?: return
+        val conn = live?.connection
+        if (conn != null) {
+            // The call is a self-managed Telecom call, so Telecom owns the audio route and silently ignores AudioManager routing.
+            // Ask Telecom; the button follows the route Telecom reports (onAudioRouteChanged), so it never shows a route that did not happen.
+            @Suppress("DEPRECATION") run {
+                val supported = conn.callAudioState?.supportedRouteMask ?: 0
+                conn.setAudioRoute(when {
+                    on -> CallAudioState.ROUTE_SPEAKER
+                    supported and CallAudioState.ROUTE_BLUETOOTH != 0 -> CallAudioState.ROUTE_BLUETOOTH      // headset route first (C4)
+                    supported and CallAudioState.ROUTE_WIRED_HEADSET != 0 -> CallAudioState.ROUTE_WIRED_HEADSET
+                    else -> CallAudioState.ROUTE_EARPIECE
+                })
+            }
+            return
+        }
         val am = ctx.getSystemService(AudioManager::class.java)
         if (Build.VERSION.SDK_INT >= 31) {
             val devices = am.availableCommunicationDevices
@@ -318,6 +334,13 @@ class CallCoordinator(private val app: SwitchboardApp) {
             @Suppress("DEPRECATION") run { am.isSpeakerphoneOn = on }
         }
         ui(a.copy(speaker = on))
+    }
+
+    /** Telecom reports the audio route in use (including changes made by a headset or the system): the speaker button mirrors it. */
+    fun onAudioRouteChanged(route: Int) {
+        val a = ui.value as? CallUi.Active ?: return
+        val on = route == CallAudioState.ROUTE_SPEAKER
+        if (a.speaker != on) ui(a.copy(speaker = on))
     }
 
     // ---- WebRTC and the data channel -------------------------------------------------------------------------------------
