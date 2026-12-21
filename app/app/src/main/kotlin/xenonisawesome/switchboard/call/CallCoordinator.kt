@@ -228,6 +228,12 @@ class CallCoordinator(private val app: SwitchboardApp) {
     fun answer() {
         val l = live ?: return
         if (l.answered) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Answered from a watch, headset or the system UI without the microphone permission: let the call screen ask for it,
+            // so the call never connects with a dead microphone. The activity calls answer() again once it is granted.
+            runCatching { ctx.startActivity(Intent(ctx, xenonisawesome.switchboard.CallActivity::class.java).setAction(Notifications.ACTION_ANSWER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+            return
+        }
         l.answered = true
         stopRinging()
         Notifications.cancel(ctx, Notifications.ID_CALL)

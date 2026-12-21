@@ -389,3 +389,19 @@ async def test_reconnect_that_the_phone_never_answers_ends_the_call(answered, mo
     await wait_for(lambda: sess.pcs_created == 2, 5, what="new offer")
     r = await asyncio.wait_for(world.gw.say(call_id, "Are you still there?", listen=True, listen_timeout_seconds=60), 20)
     assert r == {"status": "ended", "reason": "connection_lost"}
+
+
+async def test_replayed_enrollment_event_keeps_the_phone_paired(world):
+    """The server re-sends device.enrolled until it is acknowledged; a replay after a lost ack must not remove a phone paired successfully."""
+    phone = await world.add_phone()
+    gw = world.gw
+    assert gw.state.device_key(phone.device_id) == phone.identity.public
+    pairing_blob = None
+    # rebuild the very event the server delivered (same sealed blob), as a replay after a dropped link would
+    from switchboard_gateway.crypto import seal_json
+    blob = seal_json(gw.state.identity.public, phone.identity, f"pair:{gw.state.gateway_id}", {"v": 1, "name": phone.name, "pubkey": phone.identity.public, "secret": "already-spent"})
+    await gw._on_server({"type": "device.enrolled", "device_id": phone.device_id, "name": phone.name, "blob": blob, "event_id": 0})
+    await asyncio.sleep(0.3)
+    assert gw.state.device_key(phone.device_id) == phone.identity.public
+    assert any(d["id"] == phone.device_id for d in await gw.devices())          # and the server still has it
+    assert (await phone.api("GET", "/v1/inbox")).get("error") != "unauthorized"

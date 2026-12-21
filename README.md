@@ -124,7 +124,7 @@ That is the whole server: one container with its database in a Docker volume. Ex
 docker compose --profile https --profile turn up -d --build     # + Caddy (automatic HTTPS) + coturn (STUN/TURN relay)
 ```
 
-The server speaks plain HTTP inside its container, so phones outside your network need HTTPS in front of it (the `https` profile does that); open ports 80 and 443 (TCP), 3478 (UDP and TCP) and 49152 to 49251 (UDP, the relay range). By default the server only listens on this machine; set `SB_BIND=0.0.0.0` to reach it from other machines. Check `http://127.0.0.1:8080/healthz`. Update with `git pull && docker compose up -d --build`; your data stays in the volume. If you lose the gateway token, `docker compose exec server switchboard-server gateway-token` prints a new one.
+The server speaks plain HTTP inside its container, so phones outside your network need HTTPS in front of it (the `https` profile does that); open ports 80 and 443 (TCP), 3478 (UDP and TCP) and 49152 to 49251 (UDP, the relay range). By default the server only listens on this machine; set `SB_BIND=0.0.0.0` to reach it from other machines, but only behind HTTPS (the `https` profile or your own proxy; then set `SB_TLS_FRONT=yes`): plain HTTP sends bearer tokens in the clear, and the container warns if you do it. Check `http://127.0.0.1:8080/healthz`. Update with `git pull && docker compose up -d --build`; your data stays in the volume. If you lose the gateway token, `docker compose exec server switchboard-server gateway-token` prints a new one.
 
 Without Docker: `go build ./server`, copy `server/server.toml.example`, run `switchboard-server init` then `switchboard-server run -config server.toml`, and put TLS in front (or set `tls_cert` and `tls_key`).
 

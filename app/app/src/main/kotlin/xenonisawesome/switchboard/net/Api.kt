@@ -46,8 +46,8 @@ class Api(private val baseUrl: () -> String, val client: OkHttpClient = defaultC
         })
     }
 
-    private fun req(path: String, token: String?, method: String = "GET", body: JSONObject? = null): Request {
-        val b = Request.Builder().url(url(path))
+    private fun req(path: String, token: String?, method: String = "GET", body: JSONObject? = null, base: String? = null): Request {
+        val b = Request.Builder().url((base ?: baseUrl()).trimEnd('/') + path)
         if (token != null) b.header("Authorization", "Bearer $token")
         b.method(method, if (method == "GET" || method == "DELETE") null else (body ?: JSONObject()).toString().toRequestBody(JSON))
         return b.build()
@@ -56,9 +56,9 @@ class Api(private val baseUrl: () -> String, val client: OkHttpClient = defaultC
     data class Enrolled(val deviceId: String, val deviceToken: String, val gatewayId: String)
 
     /** P3: exchange the one-time token for a device credential; the sealed blob carries our key to the gateway. */
-    suspend fun enroll(token: String, name: String, publicKey: String, fcmToken: String, pairBlob: String): Enrolled {
+    suspend fun enroll(token: String, name: String, publicKey: String, fcmToken: String, pairBlob: String, server: String? = null): Enrolled {
         val o = exec(req("/v1/enroll", null, "POST", JSONObject().put("kind", "device").put("token", token).put("name", name)
-            .put("pubkey", publicKey).put("fcm_token", fcmToken).put("pair_blob", pairBlob)))
+            .put("pubkey", publicKey).put("fcm_token", fcmToken).put("pair_blob", pairBlob), base = server))
         return Enrolled(o.getString("device_id"), o.getString("device_token"), o.getString("gateway_id"))
     }
 

@@ -15,3 +15,5 @@ local.properties
 .env
 secrets/*
 !secrets/.gitkeep
+server/server
+server/switchboard-server

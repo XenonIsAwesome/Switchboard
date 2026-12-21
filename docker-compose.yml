@@ -22,6 +22,12 @@ services:
       SB_COTURN_HOST: ${SB_DOMAIN:-}
       SB_COTURN_SECRET: ${COTURN_SECRET:-}
       FCM_MODE: ${FCM_MODE:-real}
+      # The server refuses plain HTTP on a non-loopback address unless told a TLS proxy is in front (X1). The published port is
+      # 127.0.0.1 unless you change SB_BIND, so this is on by default; with SB_BIND=0.0.0.0 you must use the https profile or your own
+      # proxy, and the container prints a warning if SB_TLS_FRONT is not set.
+      SB_BEHIND_PROXY: ${SB_BEHIND_PROXY:-true}
+      SB_BIND_HOST: ${SB_BIND:-127.0.0.1}
+      SB_TLS_FRONT: ${SB_TLS_FRONT:-}
       SB_FCM_SERVICE_ACCOUNT: /secrets/firebase-service-account.json
       SB_APP_LINK_SHA256: ${APP_LINK_SHA256:-}
     volumes:

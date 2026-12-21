@@ -99,6 +99,11 @@ class Gateway:
         dev = m["device_id"]
         try:
             pub, obj = open_self_signed(self.state.identity, f"pair:{self.state.gateway_id}", m["blob"])
+            if self.state.device_key(dev) == pub:
+                # The server re-delivers an event until it is acknowledged. If our earlier ack was lost this is a replay of a pairing that
+                # already succeeded: acknowledge it, do not treat the spent secret as a forgery and remove the phone.
+                await self.link.send({"type": "event.ack", "event_id": m["event_id"]})
+                return
             if not self.state.consume_pairing_secret(str(obj.get("secret", ""))):
                 raise CryptoFailure("pairing secret unknown, used or expired")
         except CryptoFailure as e:

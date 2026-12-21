@@ -78,11 +78,11 @@ class SwitchboardApp : Application() {
     suspend fun pair(offer: PairingOffer): GatewayLink {
         val current = settings.serverUrl
         if (current.isNotBlank() && current != offer.server) throw IllegalStateException("This phone is set up for $current, but the pairing link is for ${offer.server}.")
-        if (current.isBlank()) settings.serverUrl = offer.server
         val id = secrets.identity
         val blob = crypto.seal(offer.gatewayKeyBytes, id, "pair:${offer.gatewayId}", JSONObject().put("v", 1).put("name", settings.deviceName)
             .put("pubkey", id.publicB64).put("secret", offer.secret).toString().toByteArray())
-        val r = api.enroll(offer.token, settings.deviceName, id.publicB64, pushToken(), blob)
+        val r = api.enroll(offer.token, settings.deviceName, id.publicB64, pushToken(), blob, server = offer.server)
+        if (current.isBlank()) settings.serverUrl = offer.server           // only now: a bogus or expired link must not tie the phone to its server
         val link = GatewayLink(offer.gatewayId, offer.gatewayName.ifBlank { offer.gatewayId }, offer.gatewayKey, r.deviceId, r.deviceToken)
         secrets.addLink(link)
         applyConnectionMode()
