@@ -23,14 +23,20 @@ You need: a host with a public DNS name (the server), a machine next to your age
 ### 1. Server
 
 ```bash
-cd deploy
-cp .env.example .env              # SB_DOMAIN, SB_PUBLIC_IP, COTURN_SECRET (a long random string)
-mkdir secrets && cp ~/firebase-service-account.json secrets/      # see "Firebase" below
-docker compose run --rm server init                                # prints the one-time gateway token, once
-docker compose up -d
+cp .env.example .env                                  # optional for a first try; see the comments inside
+cp ~/firebase-service-account.json secrets/           # see "Firebase" below (or set FCM_MODE=fake in .env to try without it)
+docker compose up -d --build                          # the server, on 127.0.0.1:8080
+docker compose logs server                            # the one-time gateway token is printed here on first start
 ```
 
-Open ports 80 and 443 (TCP), 3478 (UDP and TCP) and 49152 to 49251 (UDP, the relay range). Caddy gets the HTTPS certificate by itself. Check `https://<domain>/healthz`.
+That is the whole server: one container with its database in a Docker volume. Extras are switched on with profiles:
+
+```bash
+# in .env: SB_DOMAIN, SB_PUBLIC_IP, COTURN_SECRET (a long random string), SB_PUBLIC_URL=https://<domain>
+docker compose --profile https --profile turn up -d --build     # + Caddy (automatic HTTPS) + coturn (STUN/TURN relay)
+```
+
+The server speaks plain HTTP inside its container, so phones outside your network need HTTPS in front of it (the `https` profile does that); open ports 80 and 443 (TCP), 3478 (UDP and TCP) and 49152 to 49251 (UDP, the relay range). By default the server only listens on this machine; set `SB_BIND=0.0.0.0` to reach it from other machines. Check `http://127.0.0.1:8080/healthz`. Update with `git pull && docker compose up -d --build`; your data stays in the volume. If you lose the gateway token, `docker compose exec server switchboard-server gateway-token` prints a new one.
 
 Without Docker: `go build ./server`, copy `server/server.toml.example`, run `switchboard-server init` then `switchboard-server run -config server.toml`, and put TLS in front (or set `tls_cert` and `tls_key`).
 

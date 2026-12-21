@@ -12,3 +12,6 @@ build/
 .gradle/
 local.properties
 *.apk
+.env
+secrets/*
+!secrets/.gitkeep

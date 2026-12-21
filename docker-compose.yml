@@ -1,0 +1,71 @@
+# Switchboard server in Docker.
+#
+#   docker compose up -d --build            # the server alone, on 127.0.0.1:8080
+#   docker compose logs server              # the one-time gateway token is printed on first start
+#
+# Optional parts, switched on with profiles (set SB_DOMAIN, SB_PUBLIC_IP and COTURN_SECRET in .env first):
+#   --profile turn     coturn (STUN/TURN), needed when phone and gateway have no direct path
+#   --profile https    Caddy with an automatic HTTPS certificate for SB_DOMAIN
+#   docker compose --profile turn --profile https up -d --build
+#
+# Settings come from .env (copy .env.example). The server speaks plain HTTP inside the container, so put HTTPS in front of it
+# (the https profile, or your own proxy) before phones outside your network use it (X1).
+name: switchboard
+
+services:
+  server:
+    build: { context: ., dockerfile: deploy/server/Dockerfile }
+    image: switchboard-server
+    restart: unless-stopped
+    environment:
+      SB_PUBLIC_URL: ${SB_PUBLIC_URL:-http://127.0.0.1:8080}
+      SB_COTURN_HOST: ${SB_DOMAIN:-}
+      SB_COTURN_SECRET: ${COTURN_SECRET:-}
+      FCM_MODE: ${FCM_MODE:-real}
+      SB_FCM_SERVICE_ACCOUNT: /secrets/firebase-service-account.json
+      SB_APP_LINK_SHA256: ${APP_LINK_SHA256:-}
+    volumes:
+      - server-data:/data
+      - ./secrets:/secrets:ro            # put firebase-service-account.json here
+    ports:
+      - "${SB_BIND:-127.0.0.1}:${SB_PORT:-8080}:8080"      # SB_BIND=0.0.0.0 to reach it from other machines
+
+  caddy:
+    profiles: [https]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { SB_DOMAIN: "${SB_DOMAIN:-}" }
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [server]
+
+  coturn:
+    profiles: [turn]
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49251:49152-49251/udp"      # relay range: 100 ports
+    command:
+      - "--use-auth-secret"
+      - "--static-auth-secret=${COTURN_SECRET:-}"
+      - "--realm=${SB_DOMAIN:-}"
+      - "--listening-port=3478"
+      - "--min-port=49152"
+      - "--max-port=49251"
+      - "--external-ip=${SB_PUBLIC_IP:-}"
+      - "--fingerprint"
+      - "--no-cli"
+      - "--no-multicast-peers"
+      - "--denied-peer-ip=10.0.0.0-10.255.255.255"
+      - "--denied-peer-ip=172.16.0.0-172.31.255.255"
+      - "--denied-peer-ip=192.168.0.0-192.168.255.255"
+      - "--denied-peer-ip=127.0.0.0-127.255.255.255"
+      - "--no-tcp-relay"
+
+volumes:
+  server-data:
+  caddy-data:
