@@ -429,6 +429,10 @@ class CallCoordinator(private val app: SwitchboardApp) {
     fun endAnything() { if (live != null) hangup() }
 
     private fun ui(s: CallUi) { _ui.value = s }
+
+    /** For instrumented tests: show a state without a server behind it. */
+    @androidx.annotation.VisibleForTesting
+    fun debugSetUi(s: CallUi) { _ui.value = s }
 }
 
 /** Starts and stops the foreground service that keeps the microphone usable during a call. */

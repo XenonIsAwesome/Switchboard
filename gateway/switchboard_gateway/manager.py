@@ -116,6 +116,12 @@ class Gateway:
         await self.link.request("DELETE", f"/v1/devices/{device_id}")
         self.state.drop_device(device_id)
 
+    async def rename_device(self, device_id: str, name: str) -> None:
+        await self.link.request("PUT", f"/v1/devices/{device_id}", {"name": name})
+        info = self.state.pinned().get(device_id)
+        if info:
+            self.state.pin_device(device_id, name, info["pubkey"])
+
     async def devices(self) -> list[dict]:
         r = await self.link.request("GET", "/v1/devices")
         pinned = self.state.pinned()

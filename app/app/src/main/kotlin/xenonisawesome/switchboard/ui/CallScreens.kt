@@ -65,7 +65,7 @@ fun IncomingScreen(d: CallerDetails, onDecline: () -> Unit, onMessage: () -> Uni
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
             RoundAction(Sb.decline, "Decline", tag = "decline", onClick = onDecline) { SbIcon(Ic.phone, Color.White, 32, modifier = Modifier.rotate(135f)) }
             RoundAction(Sb.raised, "Message", Sb.border, tag = "message", onClick = onMessage) { SbIcon(Ic.message, Sb.text, 30) }
-            RoundAction(Sb.answer, "Answer", tag = "answer", onClick = onAnswer) { SbIcon(Ic.phone, Color.White, 32) }
+            RoundAction(Sb.answer, "Answer", tag = "answer", onClick = onAnswer) { SbIcon(Ic.phone, Color(0xFF062A17), 32) }
         }
     }
 }

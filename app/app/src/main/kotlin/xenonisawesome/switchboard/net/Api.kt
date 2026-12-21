@@ -67,6 +67,8 @@ class Api(private val baseUrl: () -> String, val client: OkHttpClient = defaultC
         return (0 until a.length()).map { a.getJSONObject(it).let { d -> DeviceInfo(d.getString("id"), d.getString("name"), d.optBoolean("reachable"), d.optBoolean("self")) } }
     }
 
+    suspend fun renameDevice(l: GatewayLink, id: String, name: String) { exec(req("/v1/devices/$id", l.deviceToken, "PUT", JSONObject().put("name", name))) }
+
     suspend fun removeDevice(l: GatewayLink, id: String) { exec(req("/v1/devices/$id", l.deviceToken, "DELETE")) }
 
     suspend fun updateDevice(l: GatewayLink, name: String? = null, fcmToken: String? = null) {

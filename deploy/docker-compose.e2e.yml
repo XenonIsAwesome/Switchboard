@@ -1,0 +1,16 @@
+# CI end-to-end stack: the real server and coturn, with FCM_MODE=fake (pushes are logged, not sent). Used by scripts/e2e.sh.
+services:
+  server:
+    build: { context: .., dockerfile: deploy/server/Dockerfile }
+    environment:
+      FCM_MODE: fake
+      SB_MIN_RING_SECONDS: "1"
+      SB_COTURN_HOST: 127.0.0.1
+      SB_COTURN_SECRET: e2e-secret
+      SB_COTURN_PORT: "13478"
+      SB_PUBLIC_URL: http://127.0.0.1:18080
+    ports: ["18080:8080"]
+  coturn:
+    image: coturn/coturn:4.6
+    network_mode: host
+    command: ["--use-auth-secret", "--static-auth-secret=e2e-secret", "--realm=e2e", "--listening-port=13478", "--fingerprint", "--no-cli", "--min-port=49152", "--max-port=49251"]

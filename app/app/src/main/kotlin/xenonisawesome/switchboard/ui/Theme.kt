@@ -118,10 +118,10 @@ fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Sb.border))
 /** One settings row: a title, an optional second line, and either a chevron, a switch or custom trailing content. */
 @Composable
 fun SettingRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, divider: Boolean = true, chevron: Boolean = onClick != null,
-               trailing: @Composable (() -> Unit)? = null, titleColor: Color = Sb.text, tag: String? = null) {
+               trailing: @Composable (() -> Unit)? = null, titleColor: Color = Sb.text, tag: String? = null, minHeight: Int = 44) {
     Column {
         Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            .heightIn(min = minHeight.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, color = titleColor, fontSize = 16.sp)
                 if (subtitle != null) Text(subtitle, color = Sb.muted, fontSize = 14.sp)

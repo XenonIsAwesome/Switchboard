@@ -74,9 +74,31 @@ class Server:
         self.proc.wait(5)
 
 
+class ExternalServer:
+    """A server that is already running, for the docker compose end-to-end job (scripts/e2e.sh):
+    SB_E2E_URL is its address; the three commands run `switchboard-server gateway-token`, print its log and dump its database."""
+
+    def __init__(self, url: str):
+        self.url = url
+        self.bootstrap = subprocess.run(os.environ["SB_E2E_INIT_CMD"], shell=True, capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+        self._log_before = len(self.log())
+
+    def log(self) -> str:
+        return subprocess.run(os.environ["SB_E2E_LOG_CMD"], shell=True, capture_output=True, text=True).stdout
+
+    def db_bytes(self) -> bytes:
+        return subprocess.run(os.environ["SB_E2E_DB_CMD"], shell=True, capture_output=True).stdout
+
+    def stop(self) -> None:
+        pass
+
+
 @pytest.fixture
-def server(server_bin, tmp_path):
-    s = Server(server_bin, tmp_path)
+def server(tmp_path, request):
+    if os.environ.get("SB_E2E_URL"):
+        yield ExternalServer(os.environ["SB_E2E_URL"])
+        return
+    s = Server(request.getfixturevalue("server_bin"), tmp_path)
     yield s
     s.stop()
 

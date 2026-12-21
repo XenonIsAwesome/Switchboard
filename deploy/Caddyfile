@@ -1,0 +1,13 @@
+# Caddy obtains and renews the certificate and redirects HTTP to HTTPS (X1). WebSockets pass through unchanged.
+{$SB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy server:8080
+	# the pairing page carries a token in its query string: never log it
+	log {
+		output stdout
+		format filter {
+			wrap console
+			fields { request>uri query { delete } }
+		}
+	}
+}

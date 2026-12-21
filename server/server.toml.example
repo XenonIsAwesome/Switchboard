@@ -1,0 +1,8 @@
+listen = "127.0.0.1:8080"                  # behind Caddy; or set tls_cert and tls_key to terminate TLS here
+public_url = "https://switchboard.example.com"
+data_dir = "/data"
+fcm_service_account = "/secrets/firebase-service-account.json"
+coturn_host = "switchboard.example.com"
+coturn_port = 3478
+coturn_secret = "same as coturn's static-auth-secret"
+# app_link_sha256 = "AA:BB:..."            # app signing certificate, for the HTTPS pairing link

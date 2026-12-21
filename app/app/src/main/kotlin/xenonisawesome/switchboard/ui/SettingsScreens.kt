@@ -74,35 +74,13 @@ fun SettingsScreen(nav: (String) -> Unit, onBack: () -> Unit) {
             runCatching { devices = links.flatMap { app.api.devices(it) }.distinctBy { it.id }.size }
         }
     }
-    Screen(Modifier.verticalScroll(rememberScrollState())) {
-        TopBar("Settings", onBack, 30)
-        SectionLabel("Server")
-        Card {
-            SettingRow("Server address", app.settings.serverUrl.ifBlank { "Not set" }, onClick = { dialog = "server" }, tag = "row_server")
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) Sb.accent else Sb.decline)); Text(status, color = Sb.text, fontSize = 15.sp, modifier = Modifier.testTag("server_status"))
-            }
-        }
-        Spacer(Modifier.height(6.dp)); SectionLabel("This device")
-        Card {
-            SettingRow("Device name", app.settings.deviceName, onClick = { dialog = "name" }, tag = "row_name")
-            SettingRow("Ringtone", app.settings.ringtoneTitle.ifBlank { "Use my phone ringtone" }, onClick = {
-                picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, if (app.settings.ringtoneUri.isBlank()) null else Uri.parse(app.settings.ringtoneUri)))
-            }, tag = "row_ringtone")
-            SettingRow("Barge-in", "Interrupt the agent by speaking", trailing = { Toggle(app.settings.bargeIn, { app.settings.bargeIn = it }, "Barge-in") })
-            SettingRow("Start calls on speaker", "Off by default", trailing = { Toggle(app.settings.startOnSpeaker, { app.settings.startOnSpeaker = it }, "Start calls on speaker") })
-            SettingRow("Connection mode", if (app.settings.connectionMode == "persistent") "Persistent: always connected, uses more battery" else "Push: connects only when a call comes in",
-                onClick = { dialog = "mode" }, divider = false, tag = "row_mode")
-        }
-        Spacer(Modifier.height(6.dp)); SectionLabel("Calls")
-        Card {
-            SettingRow("Availability", availabilitySummary(av), onClick = { nav("availability") }, tag = "row_availability")
-            SettingRow("Quick replies", "${app.settings.replies.size} messages", onClick = { nav("replies") }, tag = "row_replies")
-            SettingRow("Devices that can ring", devices?.let { "$it ${if (it == 1) "device" else "devices"}" } ?: "…", onClick = { nav("devices") }, tag = "row_devices", divider = false)
-        }
-    }
+    SettingsContent(SettingsState(app.settings.serverUrl, status, ok, app.settings.deviceName, app.settings.ringtoneTitle, app.settings.bargeIn, app.settings.startOnSpeaker,
+        app.settings.connectionMode, availabilitySummary(av), app.settings.replies.size, devices),
+        SettingsActions(onBack, nav, { dialog = it }, {
+            picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, if (app.settings.ringtoneUri.isBlank()) null else Uri.parse(app.settings.ringtoneUri)))
+        }, { app.settings.bargeIn = it }, { app.settings.startOnSpeaker = it }))
     when (dialog) {
         "server" -> TextEditDialog("Server address", app.settings.serverUrl, "https://switchboard.example.com", KeyboardType.Uri, onDismiss = { dialog = "" }) {
             val t = it.trim().trimEnd('/')
@@ -122,18 +100,66 @@ fun SettingsScreen(nav: (String) -> Unit, onBack: () -> Unit) {
     }
 }
 
+/** What the Settings screen shows. Kept apart from the app singletons so the screen renders in tests and previews. */
+data class SettingsState(val serverUrl: String, val status: String, val connected: Boolean, val deviceName: String, val ringtoneTitle: String, val bargeIn: Boolean,
+                         val startOnSpeaker: Boolean, val connectionMode: String, val availability: String, val replyCount: Int, val deviceCount: Int?)
+
+class SettingsActions(val onBack: () -> Unit, val nav: (String) -> Unit, val dialog: (String) -> Unit, val pickRingtone: () -> Unit, val setBargeIn: (Boolean) -> Unit,
+                      val setStartOnSpeaker: (Boolean) -> Unit)
+
+/** "Settings" in the design canvas, with the rows the canvas leaves for Start calls on speaker and Connection mode added (B1). */
+@Composable
+fun SettingsContent(st: SettingsState, a: SettingsActions) {
+    Screen(Modifier.verticalScroll(rememberScrollState())) {
+        TopBar("Settings", a.onBack, 30)
+        SectionLabel("Server")
+        Card {
+            SettingRow("Server address", st.serverUrl.ifBlank { "Not set" }, onClick = { a.dialog("server") }, tag = "row_server")
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (st.connected) Sb.accent else Sb.decline)); Text(st.status, color = Sb.text, fontSize = 15.sp, modifier = Modifier.testTag("server_status"))
+            }
+        }
+        Spacer(Modifier.height(6.dp)); SectionLabel("This device")
+        Card {
+            SettingRow("Device name", st.deviceName, onClick = { a.dialog("name") }, tag = "row_name")
+            SettingRow("Ringtone", st.ringtoneTitle.ifBlank { "Use my phone ringtone" }, onClick = a.pickRingtone, tag = "row_ringtone")
+            SettingRow("Barge-in", "Interrupt the agent by speaking", trailing = { Toggle(st.bargeIn, a.setBargeIn, "Barge-in") })
+            SettingRow("Start calls on speaker", "Off by default", trailing = { Toggle(st.startOnSpeaker, a.setStartOnSpeaker, "Start calls on speaker") })
+            SettingRow("Connection mode", if (st.connectionMode == "persistent") "Persistent: always connected, uses more battery" else "Push: connects only when a call comes in",
+                onClick = { a.dialog("mode") }, divider = false, tag = "row_mode")
+        }
+        Spacer(Modifier.height(6.dp)); SectionLabel("Calls")
+        Card {
+            SettingRow("Availability", st.availability, onClick = { a.nav("availability") }, tag = "row_availability")
+            SettingRow("Quick replies", "${st.replyCount} messages", onClick = { a.nav("replies") }, tag = "row_replies")
+            SettingRow("Devices that can ring", st.deviceCount?.let { "$it ${if (it == 1) "device" else "devices"}" } ?: "…", onClick = { a.nav("devices") }, tag = "row_devices", divider = false)
+        }
+    }
+}
+
 @Composable
 fun AvailabilityScreen(nav: (String) -> Unit, onBack: () -> Unit, vm: AvailabilityViewModel) {
     val s by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.load() }
     var tzDialog by remember { mutableStateOf(false) }
     val a = s.availability
+    AvailabilityContent(a, s.error, nav, onBack, { vm.setEnabled(it) }) { tzDialog = true }
+    if (tzDialog) TextEditDialog("Time zone", a.timezone, "Asia/Jerusalem", onDismiss = { tzDialog = false }) {
+        if (runCatching { java.time.ZoneId.of(it.trim()) }.isSuccess) { vm.setTimezone(it.trim()); tzDialog = false }
+    }
+}
+
+/** "Availability" in the design canvas: the master switch, the weekly windows and what an agent hears right now (A1, A3). */
+@Composable
+fun AvailabilityContent(a: Availability, error: String?, nav: (String) -> Unit, onBack: () -> Unit, setEnabled: (Boolean) -> Unit, editZone: () -> Unit) {
     Screen(Modifier.verticalScroll(rememberScrollState()), gap = 14) {
         TopBar("Availability", onBack)
-        Card { SettingRow("Decline calls outside these hours", "Agents are told when to call back", divider = false, trailing = { Toggle(a.enabled, { vm.setEnabled(it) }, "Decline calls outside these hours") }) }
-        Text("Windows · ${a.timezone}", color = Sb.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp).clickable { tzDialog = true }.testTag("timezone"))
+        Card { SettingRow("Decline calls outside these hours", "Agents are told when to call back", divider = false, trailing = { Toggle(a.enabled, setEnabled, "Decline calls outside these hours") }) }
+        Text("Windows · ${a.timezone}", color = Sb.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp).clickable(onClick = editZone).testTag("timezone"))
         Card {
-            a.windows.forEachIndexed { i, w -> SettingRow(DayFormat.describe(w.days), null, onClick = { nav("window/$i") }, chevron = false, trailing = { Text(DayFormat.window(w), color = Sb.text, fontSize = 16.sp) }, tag = "window_$i") }
+            a.windows.forEachIndexed { i, w -> SettingRow(DayFormat.describe(w.days), null, onClick = { nav("window/$i") }, chevron = false, minHeight = 72, trailing = { Text(DayFormat.window(w), color = Sb.text, fontSize = 16.sp) }, tag = "window_$i") }
+            val uncovered = (1..7).filter { d -> a.windows.none { d in it.days } }
+            if (a.windows.isNotEmpty() && uncovered.isNotEmpty()) SettingRow(DayFormat.describe(uncovered), null, chevron = false, minHeight = 72, trailing = { Text("Unavailable", color = Sb.muted, fontSize = 16.sp) })
             if (a.windows.isEmpty()) SettingRow("No windows yet", if (a.enabled) "Calls are declined at all times." else "Hours are not enforced.", chevron = false)
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { nav("window/-1") }.padding(horizontal = 16.dp, vertical = 14.dp).testTag("add_window"), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { SbIcon(Ic.add, Sb.accent, 20); Text("Add window", color = Sb.accent, fontSize = 16.sp) }
@@ -141,13 +167,10 @@ fun AvailabilityScreen(nav: (String) -> Unit, onBack: () -> Unit, vm: Availabili
         Text("What an agent hears right now", color = Sb.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
         val p = AgentPreview.build(a)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sb.surface).border(1.dp, Sb.border, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(p.sentence, color = Sb.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.testTag("preview_sentence"))
-            Text(p.json, color = Sb.muted, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Sb.bg).padding(12.dp).fillMaxWidth())
+            Text(p.sentence, color = Sb.muted, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.testTag("preview_sentence"))
+            Text(p.json, color = Sb.accent, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Sb.bg).padding(12.dp).fillMaxWidth())
         }
-        s.error?.let { Text(it, color = Sb.decline, fontSize = 14.sp) }
-    }
-    if (tzDialog) TextEditDialog("Time zone", a.timezone, "Asia/Jerusalem", onDismiss = { tzDialog = false }) {
-        if (runCatching { java.time.ZoneId.of(it.trim()) }.isSuccess) { vm.setTimezone(it.trim()); tzDialog = false }
+        error?.let { Text(it, color = Sb.decline, fontSize = 14.sp) }
     }
 }
 
@@ -229,6 +252,7 @@ fun DevicesScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<Pair<GatewayLink, DeviceInfo>?>(null) }
     var tick by remember { mutableIntStateOf(0) }
+    var renaming by remember { mutableStateOf<Pair<GatewayLink, DeviceInfo>?>(null) }
     LaunchedEffect(links, tick) {
         try { devices = links.flatMap { l -> app.api.devices(l).map { l to it } }.distinctBy { it.second.id } } catch (e: Exception) { error = "Could not load devices: ${e.message}"; devices = emptyList() }
     }
@@ -247,6 +271,12 @@ fun DevicesScreen(onBack: () -> Unit) {
         AlertDialog(onDismissRequest = { target = null }, containerColor = Sb.surface, titleContentColor = Sb.text, textContentColor = Sb.muted, title = { Text(d.name) },
             text = { Text(if (d.self) "Remove this phone from the server and the gateway. You will need to pair again to receive calls." else "Remove this device. It stops ringing at once and the gateway forgets its key.") },
             confirmButton = { TextButton({ scope.launch { runCatching { app.api.removeDevice(l, d.id) }; if (d.self) app.secrets.removeLink(d.id); tick++; target = null } }, modifier = Modifier.testTag("remove_device")) { Text("Remove", color = Sb.decline) } },
-            dismissButton = { TextButton({ target = null }) { Text("Cancel", color = Sb.muted) } })
+            dismissButton = { Row { TextButton({ renaming = target; target = null }, modifier = Modifier.testTag("rename_device")) { Text("Rename", color = Sb.accent) }; TextButton({ target = null }) { Text("Cancel", color = Sb.muted) } } })
+    }
+    renaming?.let { (l, d) ->
+        TextEditDialog("Rename device", d.name, onDismiss = { renaming = null }) { n ->
+            if (n.isNotBlank()) scope.launch { runCatching { app.api.renameDevice(l, d.id, n.trim()) }; if (d.self) app.settings.deviceName = n.trim(); tick++ }
+            renaming = null
+        }
     }
 }

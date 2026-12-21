@@ -1,0 +1,20 @@
+[Unit]
+Description=Switchboard call gateway (MCP server for AI agents)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=switchboard
+ExecStart=/opt/switchboard-gateway/bin/switchboard-gateway -c /etc/switchboard/gateway.toml run
+Restart=on-failure
+RestartSec=3
+# the gateway needs only outbound HTTPS to the server and outbound UDP to coturn and the phones
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+StateDirectory=switchboard-gateway
+Environment=SB_STATE_DIR=/var/lib/switchboard-gateway
+
+[Install]
+WantedBy=multi-user.target

@@ -46,6 +46,9 @@ async def _devices(args) -> int:
                 print("no devices paired")
             for d in ds:
                 print(f"{d['id']}  {d['name']:<24} {'reachable' if d['reachable'] else 'offline':<10} {'key pinned' if d['paired'] else 'NOT PAIRED (no pinned key)'}")
+        elif args.devcmd == "rename":
+            await gw.rename_device(args.device_id, args.name)
+            print("renamed", args.device_id, "to", args.name)
         else:
             await gw.remove_device(args.device_id)
             print("removed", args.device_id)
@@ -78,6 +81,9 @@ def main(argv: list[str] | None = None) -> None:
     ds.add_parser("list")
     r = ds.add_parser("remove")
     r.add_argument("device_id")
+    rn = ds.add_parser("rename")
+    rn.add_argument("device_id")
+    rn.add_argument("name")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(name)s %(message)s")
     fn = {"pair": _pair, "run": _run, "devices": _devices}[args.cmd]

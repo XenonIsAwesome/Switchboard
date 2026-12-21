@@ -226,3 +226,36 @@ func TestAvailabilityRoundTrip(t *testing.T) {
 		t.Fatal(code, m)
 	}
 }
+
+func TestRenameDevicesFromGatewayAndFromApp(t *testing.T) {
+	e := newAPIEnv(t)
+	e.srv.store.AddGateway(Gateway{ID: "g", PubKey: key()}, "gt")
+	mk := func(name string) (id, tok string) {
+		e.srv.store.AddEnrollToken("et-"+name, "device", "g", time.Hour, time.Now())
+		_, m := e.do("POST", "/v1/enroll", "", enrollReq{Kind: "device", Token: "et-" + name, Name: name, PubKey: key(), PairBlob: "b"})
+		return m["device_id"].(string), m["device_token"].(string)
+	}
+	id1, t1 := mk("one")
+	id2, _ := mk("two")
+	if code, _ := e.do("PUT", "/v1/devices/"+id1, "gt", map[string]string{"name": "Kitchen tablet"}); code != 200 {
+		t.Fatal("gateway rename", code)
+	}
+	if code, _ := e.do("PUT", "/v1/devices/"+id2, t1, map[string]string{"name": "Pixel"}); code != 200 {
+		t.Fatal("app renames a sibling", code)
+	}
+	if code, _ := e.do("PUT", "/v1/devices/"+id2, "nope", map[string]string{"name": "x"}); code != 401 {
+		t.Fatal("anonymous rename")
+	}
+	e.srv.store.AddGateway(Gateway{ID: "g2", PubKey: key()}, "gt2")
+	if code, _ := e.do("PUT", "/v1/devices/"+id1, "gt2", map[string]string{"name": "x"}); code != 404 {
+		t.Fatal("another gateway must not rename it", code)
+	}
+	_, m := e.do("GET", "/v1/devices", "gt", nil)
+	names := []string{}
+	for _, d := range m["devices"].([]any) {
+		names = append(names, d.(map[string]any)["name"].(string))
+	}
+	if len(names) != 2 || names[0] != "Kitchen tablet" || names[1] != "Pixel" {
+		t.Fatal(names)
+	}
+}

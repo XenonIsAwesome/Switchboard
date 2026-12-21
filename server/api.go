@@ -66,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/enroll-tokens", s.handleEnrollToken)
 	mux.HandleFunc("GET /v1/devices", s.handleDevices)
 	mux.HandleFunc("PUT /v1/devices/me", s.handleDeviceUpdate)
+	mux.HandleFunc("PUT /v1/devices/{id}", s.handleDeviceRename)
 	mux.HandleFunc("DELETE /v1/devices/{id}", s.handleDeviceDelete)
 	mux.HandleFunc("GET /v1/availability", s.handleAvailabilityGet)
 	mux.HandleFunc("PUT /v1/availability", s.handleAvailabilityPut)
@@ -253,6 +254,47 @@ func (s *Server) handleDeviceUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"status": "ok"})
 }
 
+// allowedFor reports whether the caller (a gateway or a device) may manage device id: a gateway its own pairings, a device itself and
+// the devices that share a gateway with it.
+func (s *Server) allowedFor(kind, owner, id string) bool {
+	if kind == "gateway" {
+		return s.store.Paired(id, owner)
+	}
+	ds, _ := s.store.SiblingDevices(owner)
+	for _, d := range ds {
+		if d.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// PUT /v1/devices/{id} renames a device (P4).
+func (s *Server) handleDeviceRename(w http.ResponseWriter, r *http.Request) {
+	kind, owner, ok := s.auth(r)
+	if !ok || r.PathValue("id") == "me" {
+		writeErr(w, 401, "unauthorized")
+		return
+	}
+	var q struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &q) {
+		return
+	}
+	n := cleanName(q.Name)
+	id := r.PathValue("id")
+	if n == "" || !s.allowedFor(kind, owner, id) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if err := s.store.UpdateDevice(id, &n, nil); err != nil {
+		writeErr(w, 500, "error")
+		return
+	}
+	writeJSON(w, 200, map[string]string{"status": "ok"})
+}
+
 // DELETE /v1/devices/{id}: the credential stops working at once and the gateway is told to drop the pinned key (P5).
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	kind, owner, ok := s.auth(r)
@@ -261,17 +303,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	allowed := false
-	if kind == "gateway" {
-		allowed = s.store.Paired(id, owner)
-	} else {
-		ds, _ := s.store.SiblingDevices(owner)
-		for _, d := range ds {
-			if d.ID == id {
-				allowed = true
-			}
-		}
-	}
+	allowed := s.allowedFor(kind, owner, id)
 	if !allowed {
 		writeErr(w, 404, "not found")
 		return
