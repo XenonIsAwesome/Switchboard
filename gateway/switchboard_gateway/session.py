@@ -68,6 +68,7 @@ class CallSession:
         self._current: SayJob | None = None
         self.pcs_created = 0
         self._ended_evt = asyncio.Event()
+        self._connected_once = False
 
     # ---- lifecycle ----------------------------------------------------------------------
     def _spawn(self, coro) -> asyncio.Task:
@@ -109,6 +110,7 @@ class CallSession:
         @ch.on("open")
         def _open():
             self._last_peer = time.time()          # the silence clock starts when the channel does, not when the call was offered
+            self._connected_once = True
             self.channel_open.set()
             self._send({"type": "hello", "version": 1, "caps": ["transcript", "barge_in", "hold"]})
 
@@ -231,7 +233,9 @@ class CallSession:
         while not self.ended:
             await asyncio.sleep(PING_EVERY)
             self._send({"type": "ping", "t": time.time()})
-            if self.channel_open.is_set() and time.time() - self._last_peer > PEER_SILENCE_LIMIT and not self._lost_timer:
+            # Once the call has connected the silence clock keeps running even while the channel is closed for a reconnect,
+            # so a phone that never answers a new offer ends the call with connection_lost instead of leaving it open.
+            if self._connected_once and time.time() - self._last_peer > PEER_SILENCE_LIMIT and not self._lost_timer:
                 log.warning("call %s: phone silent for %.0fs", self.call_id, time.time() - self._last_peer)
                 await self.end("connection_lost")
 

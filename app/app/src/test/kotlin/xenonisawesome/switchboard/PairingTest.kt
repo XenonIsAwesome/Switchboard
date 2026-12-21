@@ -12,7 +12,8 @@ class PairingTest {
         val a = PairingParser.parse(link)!!
         assertEquals("https://sb.example.org", a.server); assertEquals("sbe_abc", a.token); assertEquals("gw_1", a.gatewayId)
         assertEquals(key, a.gatewayKey); assertEquals("sec", a.secret); assertEquals("my gateway", a.gatewayName)
-        assertEquals(a, PairingParser.parse(link.replace("switchboard://pair", "https://sb.example.org/pair")))
+        assertEquals(a, PairingParser.parse(link.replace("switchboard://pair?", "https://sb.example.org/pair#")))      // offer in the fragment
+        assertNull(PairingParser.parse(link.replace("switchboard://pair", "https://sb.example.org/pair")))               // never from a query a server would receive
         val json = """{"v":1,"server":"https://sb.example.org","token":"sbe_abc","gateway":"gw_1","key":"$key","s":"sec","name":"my gateway"}"""
         assertEquals(a, PairingParser.parse("SBP1-" + b64u(json.toByteArray())))
     }

@@ -15,7 +15,9 @@ def build(server: str, token: str, gateway_id: str, gateway_key: str, secret: st
     data = {"v": 1, **q}
     return {
         "link": "switchboard://pair?" + urlencode(q),
-        "app_link": server.rstrip("/") + "/pair?" + urlencode(q),
+        # The offer rides in the URL fragment: a browser never sends a fragment to the server, so the server cannot see the token or the
+        # secret even when the link opens in a browser instead of the app (an unverified app link).
+        "app_link": server.rstrip("/") + "/pair#" + urlencode(q),
         "text_code": "SBP1-" + b64u(json.dumps(data, separators=(",", ":")).encode()),
     }
 

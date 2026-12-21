@@ -99,6 +99,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate the Caddyfile and the compose files
+        run: |
+          docker run --rm -e SB_DOMAIN=switchboard.example.com -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
+          docker compose config -q
+          SB_DOMAIN=x COTURN_SECRET=y SB_PUBLIC_IP=1.2.3.4 docker compose --profile https --profile turn config -q
       - run: docker build -f deploy/server/Dockerfile -t switchboard-server .
       - run: docker build -f deploy/gateway/Dockerfile -t switchboard-gateway .
       - run: docker build -f deploy/gateway/Dockerfile.cuda -t switchboard-gateway-cuda .

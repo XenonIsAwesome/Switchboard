@@ -372,3 +372,20 @@ async def test_rogue_pairing_without_the_qr_secret_is_refused(world):
     ds = await world.gw.devices()
     assert all(d["id"] != p.device_id for d in ds)                       # and the gateway had the rogue entry removed
     await p.stop()
+
+
+async def test_reconnect_that_the_phone_never_answers_ends_the_call(answered, monkeypatch):
+    """A failed reconnect must not leave the call open: say() returns ended/connection_lost."""
+    world, phone, call_id = answered
+    monkeypatch.setattr(session_mod, "PEER_SILENCE_LIMIT", 1.5)
+    monkeypatch.setattr(session_mod, "PING_EVERY", 0.3)
+    sess = world.gw.calls[call_id].session
+    await asyncio.sleep(0.5)
+
+    async def never(_sdp):
+        pass
+    phone._answer_offer = never                       # the phone asks for a reconnect, then never answers the new offer
+    await phone.request_reconnect()
+    await wait_for(lambda: sess.pcs_created == 2, 5, what="new offer")
+    r = await asyncio.wait_for(world.gw.say(call_id, "Are you still there?", listen=True, listen_timeout_seconds=60), 20)
+    assert r == {"status": "ended", "reason": "connection_lost"}

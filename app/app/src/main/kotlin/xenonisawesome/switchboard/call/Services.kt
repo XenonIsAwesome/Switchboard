@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -29,40 +30,62 @@ class CallService : Service() {
     }
 }
 
-/** B3: Persistent mode. One WebSocket per pairing, kept alive with a low-frequency keepalive, and a persistent notification. */
+/**
+ * B3: Persistent mode. One WebSocket per pairing, kept alive with a low-frequency keepalive, and a persistent notification.
+ * One loop job only, however often the service is started; a socket that closes is dropped at once and reconnected, with a
+ * backoff that starts again from one second after every successful connection.
+ */
 class PersistentService : Service() {
+    companion object {
+        /** Device IDs that currently have a standing socket (the coordinator does not open a second one for a push). */
+        val connected: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val sockets = mutableMapOf<String, WebSocket>()
+    private val sockets = ConcurrentHashMap<String, WebSocket>()
+    private var loopJob: Job? = null
+    @Volatile private var backoff = 1000L
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         startForeground(Notifications.ID_ONGOING + 1, Notifications.persistent(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        scope.launch { loop() }
+        synchronized(this) { if (loopJob?.isActive != true) loopJob = scope.launch { loop() } }
         return START_STICKY
+    }
+
+    private fun drop(link: xenonisawesome.switchboard.core.GatewayLink, ws: WebSocket) {
+        if (sockets.remove(link.deviceId, ws)) connected.remove(link.deviceId)
+        SwitchboardApp.get().coordinator.onSocketClosed(ws)
     }
 
     private suspend fun loop() {
         val app = SwitchboardApp.get()
-        var delayMs = 1000L
         while (scope.isActive) {
-            for (link in app.secrets.links.value) {
-                if (sockets[link.deviceId] != null) continue
-                sockets[link.deviceId] = app.api.openSocket(link, object : WebSocketListener() {
+            val links = app.secrets.links.value
+            sockets.keys.filter { id -> links.none { it.deviceId == id } }.forEach { id -> sockets.remove(id)?.close(1000, "unpaired"); connected.remove(id) }
+            var allUp = true
+            for (link in links) {
+                if (sockets.containsKey(link.deviceId)) continue
+                allUp = false
+                val ws = app.api.openSocket(link, object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) { backoff = 1000L; connected.add(link.deviceId) }
                     override fun onMessage(webSocket: WebSocket, text: String) {
                         val m = JSONObject(text)
                         if (m.optString("type") == "inbox.new") scope.launch { app.inboxSync.sync(m.optBoolean("silent")) }
                         else app.coordinator.onStandingMessage(link, webSocket, m)
                     }
-                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { sockets.remove(link.deviceId) }
-                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { sockets.remove(link.deviceId) }
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "closing"); drop(link, webSocket) }
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { drop(link, webSocket) }
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { drop(link, webSocket) }
                 })
+                if (sockets.putIfAbsent(link.deviceId, ws) != null) ws.close(1000, "duplicate")
             }
-            delay(delayMs)
-            delayMs = minOf(delayMs * 2, 30_000)
+            delay(if (allUp) 5_000L else backoff)
+            if (!allUp) backoff = minOf(backoff * 2, 30_000L)
         }
     }
 
-    override fun onDestroy() { scope.cancel(); sockets.values.forEach { it.close(1000, "stopped") }; sockets.clear() }
+    override fun onDestroy() { scope.cancel(); sockets.values.forEach { it.close(1000, "stopped") }; sockets.clear(); connected.clear() }
 }
 
 class CallActionReceiver : BroadcastReceiver() {

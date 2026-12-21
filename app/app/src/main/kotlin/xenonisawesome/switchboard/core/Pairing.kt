@@ -15,8 +15,10 @@ object PairingParser {
         return try {
             when {
                 text.startsWith("SBP1-") -> fromJson(JSONObject(String(unb64u(text.removePrefix("SBP1-")))))
-                text.startsWith("switchboard://pair") || (text.startsWith("https://") && text.substringBefore('?').endsWith("/pair")) ->
-                    fromQuery(text.substringAfter('?', ""))
+                text.startsWith("switchboard://pair") -> fromQuery(text.substringAfter('?', ""))
+                // the HTTPS app link carries the offer in its fragment, which a browser never sends to the server
+                text.startsWith("https://") && text.substringBefore('#').substringBefore('?').endsWith("/pair") && text.contains('#') ->
+                    fromQuery(text.substringAfter('#'))
                 else -> null
             }
         } catch (e: Exception) { null }

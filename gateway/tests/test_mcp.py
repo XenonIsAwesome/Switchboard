@@ -157,7 +157,7 @@ async def test_start_pairing_returns_link_and_is_rate_limited(world, mcp_url):
         r = await a.call("start_pairing")
         pl = r["pairing_link"]
         assert pl["link"].startswith("switchboard://pair?") and pl["text_code"].startswith("SBP1-") and pl["expires_at"]
-        assert pl["app_link"].startswith(world.server.url + "/pair?")
+        assert pl["app_link"].startswith(world.server.url + "/pair#")
         assert "server=" in pl["link"] and "token=" in pl["link"] and f"gateway={world.gw.state.gateway_id}" in pl["link"] and "key=" in pl["link"]
         assert (await a.call("start_pairing"))["status"] == "rate_limited"
         # the link really pairs a phone

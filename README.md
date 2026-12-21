@@ -150,7 +150,7 @@ Download `switchboard-X.Y.Z.apk` from the release (or build it, below) and sidel
 switchboard-gateway -c gateway.toml pair
 ```
 
-prints a QR code, a `switchboard://pair?...` link and a text code. Scan the QR in the app (Home, **Pair a gateway**), or open the link on the phone (it also works when tapped in the Claude mobile app), or type the text code. The app shows the gateway's ID and key fingerprint; tap **Confirm**. An agent can start pairing too, with the MCP tool `start_pairing`. A phone can pair with several gateways and a gateway with several phones. List, rename and remove devices in the app (Settings, Devices) or with `switchboard-gateway devices list|rename|remove`.
+prints a QR code, a `switchboard://pair?...` link (and an HTTPS app link whose offer is in the URL fragment) and a text code. Scan the QR in the app (Home, **Pair a gateway**), or open the link on the phone (it also works when tapped in the Claude mobile app), or type the text code. The app shows the gateway's ID and key fingerprint; tap **Confirm**. An agent can start pairing too, with the MCP tool `start_pairing`. A phone can pair with several gateways and a gateway with several phones. List, rename and remove devices in the app (Settings, Devices) or with `switchboard-gateway devices list|rename|remove`.
 
 ### 5. Connect your agents
 

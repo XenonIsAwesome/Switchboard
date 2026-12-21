@@ -46,9 +46,15 @@ class CallCoordinator(private val app: SwitchboardApp) {
     val ui: StateFlow<CallUi> = _ui
 
     /** A socket that goes nowhere: the self-test ring (B4) runs the real ringing pipeline without a server. */
-    class Sock(private val ws: WebSocket?) { fun send(s: String) { ws?.send(s) }; fun close(code: Int, reason: String) { ws?.close(code, reason) } }
+    class Sock(ws: WebSocket?, val standing: Boolean = false) {
+        @Volatile var ws: WebSocket? = ws
+        @Volatile var open: Boolean = ws != null
+        fun send(s: String): Boolean = ws?.takeIf { open }?.send(s) ?: false
+        /** A standing socket belongs to Persistent mode and outlives the call. */
+        fun close(code: Int, reason: String) { if (!standing) ws?.close(code, reason) }
+    }
 
-    private class Live(val link: GatewayLink, val socket: Sock, val d: CallerDetails, val expiresAt: Long) {
+    private class Live(val link: GatewayLink, var socket: Sock, val d: CallerDetails, val expiresAt: Long) {
         var engine: WebRtcEngine? = null
         var answered = false
         var connected = false
@@ -88,14 +94,17 @@ class CallCoordinator(private val app: SwitchboardApp) {
     private fun seekRing(callId: String) {
         Log.i(tag, "seeking ring for $callId on ${app.secrets.links.value.size} pairing(s)")
         if (live != null || seeking.containsKey(callId)) return
-        val links = app.secrets.links.value
+        // Persistent mode already holds a socket per pairing, and a second one would make the server evict the first
+        val links = app.secrets.links.value.filter { it.deviceId !in PersistentService.connected }
         if (links.isEmpty()) return
         val sockets = mutableListOf<WebSocket>()
         for (link in links) {
             lateinit var ws: WebSocket
             ws = app.api.openSocket(link, object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) { scope.launch { onSocketMessage(link, webSocket, JSONObject(text), callId) } }
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { Log.w(tag, "socket failed: ${t.message}") }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { Log.w(tag, "socket failed: ${t.message}"); scope.launch { onSocketClosed(webSocket) } }
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "closing"); scope.launch { onSocketClosed(webSocket) } }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { scope.launch { onSocketClosed(webSocket) } }
             })
             sockets += ws
         }
@@ -106,6 +115,9 @@ class CallCoordinator(private val app: SwitchboardApp) {
 
     /** Persistent mode hands us ring messages from its standing sockets. */
     fun onStandingMessage(link: GatewayLink, ws: WebSocket, m: JSONObject) { scope.launch { onSocketMessage(link, ws, m, null) } }
+
+    /** A socket died: if it carries the live call, remember that, so recovery reopens it (C6). */
+    fun onSocketClosed(ws: WebSocket) { live?.socket?.takeIf { it.ws === ws }?.open = false }
 
     private fun onSocketMessage(link: GatewayLink, ws: WebSocket, m: JSONObject, seekId: String?) {
         when (m.optString("type")) {
@@ -121,8 +133,15 @@ class CallCoordinator(private val app: SwitchboardApp) {
     private fun onRing(link: GatewayLink, ws: WebSocket, m: JSONObject, seekId: String?) {
         val callId = m.getString("call_id")
         Log.i(tag, "ring received for $callId")
-        if (live != null) {                                   // busy: a second call is declined
-            ws.send(JSONObject().put("type", "call.decline").put("call_id", callId).toString())
+        val cur = live
+        if (cur != null) {
+            if (cur.d.callId == callId) {
+                // The server replays a pending ring whenever a socket attaches (a reconnect, or a push that opens a second socket).
+                // That is the call already ringing, not a new one: keep it and follow the newest socket.
+                if (cur.socket.ws !== ws) { val old = cur.socket; cur.socket = Sock(ws, standing = seekId == null); old.close(1000, "replaced") }
+            } else if (seekId != null) {
+                ws.close(1000, "busy")      // busy with another call: say nothing; a decline would stop the owner's other phones ringing for it
+            }
             return
         }
         val d = try {
@@ -132,7 +151,7 @@ class CallCoordinator(private val app: SwitchboardApp) {
             return
         }
         seeking.remove(callId ?: "")?.forEach { if (it !== ws) it.close(1000, "other") }
-        val l = Live(link, Sock(ws), d, m.optLong("expires_at") * 1000)
+        val l = Live(link, Sock(ws, standing = seekId == null), d, m.optLong("expires_at") * 1000)
         live = l
         ui(CallUi.Ringing(d))
         startRinging(l)
@@ -377,14 +396,39 @@ class CallCoordinator(private val app: SwitchboardApp) {
         }
     }
 
-    /** C6: a network switch or a dropped link. Ask the gateway for a fresh peer connection; give up after 10 seconds. */
+    /**
+     * C6: a network switch or a dropped link. The signaling socket usually died with the old network, so reopen it first and keep trying
+     * inside the 10 second budget, then ask the gateway for a fresh peer connection. Give up (and tell the gateway) when the time is up.
+     */
     private fun beginRecovery(l: Live) {
         if (l.reconnecting != null || l.ended) return
-        sendSignal(l, JSONObject().put("kind", "reconnect"))
         l.reconnecting = scope.launch {
-            delay(if (relaxedTimers) 120_000 else 10_000)
-            if (live === l && !l.ended) finish("Connection lost")
+            val deadline = System.currentTimeMillis() + if (relaxedTimers) 120_000 else 10_000
+            var sentOn: Sock? = null
+            while (live === l && !l.ended && System.currentTimeMillis() < deadline) {
+                if (!l.socket.open) reopenSocket(l)
+                if (l.socket.open && sentOn !== l.socket) { sendSignal(l, JSONObject().put("kind", "reconnect")); sentOn = l.socket }
+                delay(500)
+            }
+            if (live === l && !l.ended) {
+                l.socket.send(JSONObject().put("type", "call.end").put("call_id", l.d.callId).toString())
+                finish("Connection lost")
+            }
         }
+    }
+
+    private suspend fun reopenSocket(l: Live) {
+        val s = Sock(null)
+        l.socket = s
+        val opened = CompletableDeferred<Boolean>()
+        app.api.openSocket(l.link, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { s.ws = webSocket; s.open = true; opened.complete(true) }
+            override fun onMessage(webSocket: WebSocket, text: String) { scope.launch { onSocketMessage(l.link, webSocket, JSONObject(text), null) } }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { s.open = false; webSocket.close(1000, "closing") }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { s.open = false }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { s.open = false; opened.complete(false) }
+        })
+        withTimeoutOrNull(3000) { opened.await() }
     }
 
     private fun registerNetworkCallback(l: Live) {

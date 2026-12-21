@@ -2,12 +2,14 @@
 {$SB_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy server:8080
-	# the pairing page carries a token in its query string: never log it
+	# Never log request URIs: some carry tokens (the pairing page never sees its offer, which is in the fragment, but be safe).
 	log {
 		output stdout
 		format filter {
 			wrap console
-			fields { request>uri query { delete } }
+			fields {
+				request>uri delete
+			}
 		}
 	}
 }

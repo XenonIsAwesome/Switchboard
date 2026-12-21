@@ -32,7 +32,7 @@ Libsodium on Android (lazysodium) and PyNaCl on the gateway interoperate; `gatew
 `switchboard-gateway pair` (or the MCP tool `start_pairing`) asks the server for a one-time enrollment token (`POST /v1/enroll-tokens`, 10 minutes, single use) and prints:
 
 * `switchboard://pair?server=…&token=…&gateway=…&key=…&s=…&name=…`
-* the same query on the server's HTTPS app link, `https://<server>/pair?…`
+* the same fields in the **fragment** of the server's HTTPS app link, `https://<server>/pair#…` (a browser never sends a fragment to the server, so an unverified app link that opens in a browser still keeps the token and secret from it)
 * a text code `SBP1-` + base64url(JSON of the same fields)
 * a QR code of the `switchboard://` link
 

@@ -279,3 +279,16 @@ func TestPlainHTTPOnlyOnLoopbackOrBehindAProxy(t *testing.T) {
 		}
 	}
 }
+
+func TestPairPageReadsTheFragmentNeverTheQuery(t *testing.T) {
+	e := newAPIEnv(t)
+	resp, err := http.Get(e.ts.URL + "/pair")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	page := string(b)
+	if !strings.Contains(page, "location.hash") || strings.Contains(page, "location.search") {
+		t.Fatalf("the pairing page must take the offer from the fragment only: %s", page)
+	}
+}

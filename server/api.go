@@ -413,7 +413,8 @@ func (s *Server) handleDebugPushes(w http.ResponseWriter, r *http.Request) {
 }
 
 // The /pair page forwards an HTTPS app link to the switchboard:// scheme for browsers that opened it
-// without the app installed or without app-link verification. The page itself stores nothing.
+// without the app installed or without app-link verification. The offer is in the URL fragment, which the browser never sends,
+// so this handler (and the server's logs) cannot see the token or the pairing secret. The page itself stores nothing.
 func (s *Server) handlePairPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -422,7 +423,7 @@ func (s *Server) handlePairPage(w http.ResponseWriter, r *http.Request) {
 <body style="font-family:sans-serif;background:#0F1517;color:#F2F6F5;padding:2rem"><h1>Open Switchboard</h1>
 <p>If the app did not open, install Switchboard on this phone first, then tap the button.</p>
 <p><a id=a style="display:inline-block;padding:1rem 1.5rem;background:#2DD4A7;color:#0F1517;border-radius:12px;font-weight:600;text-decoration:none" href="#">Open in Switchboard</a></p>
-<script>var u='switchboard://pair'+location.search;document.getElementById('a').href=u;location.href=u;</script>`)
+<script>var u='switchboard://pair?'+location.hash.replace(/^#/,'');document.getElementById('a').href=u;location.href=u;</script>`)
 }
 
 func (s *Server) handleAssetLinks(w http.ResponseWriter, r *http.Request) {
