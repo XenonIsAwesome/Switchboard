@@ -62,6 +62,9 @@ func main() {
 }
 
 func run(cfg *Config) {
+	if err := checkTransport(cfg); err != nil {
+		log.Fatal(err)
+	}
 	st, err := openStore(cfg.DataDir)
 	if err != nil {
 		log.Fatal(err)

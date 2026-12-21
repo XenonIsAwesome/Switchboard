@@ -259,3 +259,23 @@ func TestRenameDevicesFromGatewayAndFromApp(t *testing.T) {
 		t.Fatal(names)
 	}
 }
+
+func TestPlainHTTPOnlyOnLoopbackOrBehindAProxy(t *testing.T) {
+	cases := []struct {
+		c  Config
+		ok bool
+	}{
+		{Config{Listen: "127.0.0.1:8080"}, true},
+		{Config{Listen: "localhost:8080"}, true},
+		{Config{Listen: "[::1]:8080"}, true},
+		{Config{Listen: "0.0.0.0:8080"}, false},
+		{Config{Listen: "203.0.113.5:8080"}, false},
+		{Config{Listen: "0.0.0.0:8080", BehindProxy: true}, true},
+		{Config{Listen: "0.0.0.0:443", TLSCert: "c.pem", TLSKey: "k.pem"}, true},
+	}
+	for _, c := range cases {
+		if err := checkTransport(&c.c); (err == nil) != c.ok {
+			t.Errorf("%+v: err=%v want ok=%v", c.c, err, c.ok)
+		}
+	}
+}

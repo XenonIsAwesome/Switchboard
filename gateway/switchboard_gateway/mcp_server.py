@@ -100,7 +100,10 @@ def build_mcp(gw: Gateway, host: str = "127.0.0.1", port: int = 8765) -> FastMCP
         """Start pairing a new phone. Returns pairing_link {link, app_link, text_code, expires_at}: show the link to the
         user (it opens Switchboard on their phone) or the text code to type in. Returns rate_limited if called again
         within a minute."""
-        r = await gw.new_pairing(enforce_rate=True)
+        try:
+            r = await gw.new_pairing(enforce_rate=True)
+        except Exception as e:
+            return {"status": "error", "message": f"could not start pairing: {e}"}
         if r.get("status") == "rate_limited":
             return r
         return {"pairing_link": {"link": r["link"], "app_link": r["app_link"], "text_code": r["text_code"], "expires_at": r["expires_at"]}}

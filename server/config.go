@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 
@@ -23,6 +24,7 @@ type Config struct {
 	TLSCert           string `toml:"tls_cert"`        // optional: terminate TLS here instead of behind a proxy
 	TLSKey            string `toml:"tls_key"`
 	RedirectListen    string `toml:"redirect_listen"` // optional plain-HTTP listener that only redirects to HTTPS
+	BehindProxy       bool   `toml:"behind_proxy"`    // a TLS-terminating proxy (Caddy) is in front, so plain HTTP on a non-loopback address is fine
 }
 
 func loadConfig(path string) (*Config, error) {
@@ -52,6 +54,9 @@ func loadConfig(path string) (*Config, error) {
 	env("SB_TLS_CERT", &c.TLSCert)
 	env("SB_TLS_KEY", &c.TLSKey)
 	env("SB_REDIRECT_LISTEN", &c.RedirectListen)
+	if v := os.Getenv("SB_BEHIND_PROXY"); v == "1" || v == "true" {
+		c.BehindProxy = true
+	}
 	if v := os.Getenv("SB_COTURN_PORT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -63,4 +68,20 @@ func loadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("fcm_mode must be real or fake, got %q", c.FCMMode)
 	}
 	return c, nil
+}
+
+// checkTransport enforces X1: all server connections use TLS 1.2 or newer, and plain HTTP is only ever spoken to a TLS proxy on the same
+// machine or network. It refuses to start in plain HTTP on a public address unless behind_proxy is set.
+func checkTransport(c *Config) error {
+	if c.TLSCert != "" || c.BehindProxy {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return fmt.Errorf("listen %q: %w", c.Listen, err)
+	}
+	if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+		return nil
+	}
+	return fmt.Errorf("refusing to serve plain HTTP on %s: set tls_cert and tls_key, or put a TLS proxy in front and set behind_proxy = true (X1)", c.Listen)
 }

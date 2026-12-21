@@ -283,8 +283,12 @@ class CallCoordinator(private val app: SwitchboardApp) {
         val a = ui.value as? CallUi.Active ?: return
         val am = ctx.getSystemService(AudioManager::class.java)
         if (Build.VERSION.SDK_INT >= 31) {
-            val want = if (on) android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER else android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-            am.availableCommunicationDevices.firstOrNull { it.type == want }?.let { am.setCommunicationDevice(it) }
+            val devices = am.availableCommunicationDevices
+            val headset = listOf(android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_USB_HEADSET).firstNotNullOfOrNull { t -> devices.firstOrNull { it.type == t } }
+            val target = if (on) devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                else headset ?: devices.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }   // headset route first (C4)
+            target?.let { am.setCommunicationDevice(it) }
         } else {
             @Suppress("DEPRECATION") run { am.isSpeakerphoneOn = on }
         }
